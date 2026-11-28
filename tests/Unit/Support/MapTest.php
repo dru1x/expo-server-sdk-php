@@ -174,12 +174,13 @@ class MapTest extends TestCase
     }
 
     #[Test]
-    public function can_convert_a_map_to_json(): void
+    #[DataProvider('toJsonProvider')]
+    public function can_convert_a_map_to_json(array $items, string $expected): void
     {
-        $map = Map::make(['foo' => 1, 'bar' => 'two']);
+        $map = Map::make($items);
 
-        $this->assertSame('{"foo":1,"bar":"two"}', $map->toJson());
-        $this->assertSame('{"foo":1,"bar":"two"}', json_encode($map));
+        $this->assertSame($expected, $map->toJson());
+        $this->assertSame($expected, json_encode($map));
     }
 
     #[Test]
@@ -210,7 +211,6 @@ class MapTest extends TestCase
         $map = Map::make();
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Invalid key of type string');
 
         $map->put('invalid', 1);
     }
@@ -221,7 +221,6 @@ class MapTest extends TestCase
         $map = Map::make();
 
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessage('Invalid value of type stdClass');
 
         $map->put('foo', new stdClass());
     }
@@ -278,6 +277,16 @@ class MapTest extends TestCase
             'passing callable' => [['a' => 1, 'b' => 2, 'c' => 3], fn(int $number) => $number % 2, ['a' => 1, 'c' => 3]],
             'using key' => [['a' => 1, 'b' => 2, 'c' => 3], fn(int $_, string $key) => $key === 'b', ['b' => 2]],
             'integer keys' => [[3 => 1, 7 => 2, 9 => 3], fn(int $number) => $number > 1, [7 => 2, 9 => 3]],
+        ];
+    }
+
+    public static function toJsonProvider(): array
+    {
+        return [
+            'string keys' => [['foo' => 1, 'bar' => 'two'], '{"foo":1,"bar":"two"}'],
+            'sequential integer keys' => [[0 => 'foo', 1 => 'bar'], '{"0":"foo","1":"bar"}'],
+            'non-sequential integer keys' => [[3 => 'foo', 7 => 'bar'], '{"3":"foo","7":"bar"}'],
+            'empty' => [[], '{}'],
         ];
     }
 

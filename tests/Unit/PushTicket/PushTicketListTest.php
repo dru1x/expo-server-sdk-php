@@ -284,9 +284,28 @@ class PushTicketListTest extends TestCase
             fn(SuccessfulPushTicket $ticket) => $ticket->receiptId !== 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ',
         );
 
-        $this->assertCount(5, $filteredCollection);
-        $this->assertSame(range(0, 4), array_keys($filteredCollection->toArray()));
-        $this->assertSame($collection->get(3), $filteredCollection->get(2));
+        $this->assertEquals([
+            new SuccessfulPushTicket(
+                token: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+                receiptId: 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
+            ),
+            new SuccessfulPushTicket(
+                token: new PushToken('ExponentPushToken[yyyyyyyyyyyyyyyyyyyyyy]'),
+                receiptId: 'YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY',
+            ),
+            new SuccessfulPushTicket(
+                token: new PushToken('ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]'),
+                receiptId: 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA',
+            ),
+            new SuccessfulPushTicket(
+                token: new PushToken('ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]'),
+                receiptId: 'BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB',
+            ),
+            new SuccessfulPushTicket(
+                token: new PushToken('ExponentPushToken[cccccccccccccccccccccc]'),
+                receiptId: 'CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC',
+            ),
+        ], $filteredCollection->toArray());
     }
 
     #[Test]

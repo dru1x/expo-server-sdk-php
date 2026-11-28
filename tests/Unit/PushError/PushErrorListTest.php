@@ -137,9 +137,11 @@ class PushErrorListTest extends TestCase
 
         $filteredCollection = $collection->filter(fn(PushError $error) => $error->code !== PushErrorCode::Failed);
 
-        $this->assertCount(3, $filteredCollection);
-        $this->assertSame(range(0, 2), array_keys($filteredCollection->toArray()));
-        $this->assertSame($collection->get(1), $filteredCollection->get(0));
+        $this->assertEquals([
+            new PushError(code: PushErrorCode::Unknown, message: 'Unknown error'),
+            new PushError(code: PushErrorCode::Unauthorized, message: 'Invalid authentication token'),
+            new PushError(code: PushErrorCode::PushTooManyNotifications, message: 'Too many notifications'),
+        ], $filteredCollection->toArray());
     }
 
     #[Test]

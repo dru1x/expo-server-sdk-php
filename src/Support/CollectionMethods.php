@@ -43,7 +43,7 @@ trait CollectionMethods
 
     public function map(callable $callback): iterable
     {
-        $keys = array_keys($this->values);
+        $keys = $this->keys();
         $values = array_map($callback, $this->values, $keys);
 
         return array_combine($keys, $values);
@@ -60,6 +60,11 @@ trait CollectionMethods
     }
 
     // Accessors ----
+
+    public function keys(): array
+    {
+        return array_keys($this->values);
+    }
 
     public function get(mixed $key): mixed
     {

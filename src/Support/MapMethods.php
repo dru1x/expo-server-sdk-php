@@ -56,6 +56,16 @@ trait MapMethods
         );
     }
 
+    // JsonSerializable ----
+
+    /**
+     * Serialize as an object, so that empty maps and maps with sequential integer keys are not encoded as JSON arrays.
+     */
+    public function jsonSerialize(): object
+    {
+        return (object) $this->toArray();
+    }
+
     // Internals ----
 
     /**

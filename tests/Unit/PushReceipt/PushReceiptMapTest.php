@@ -176,10 +176,10 @@ class PushReceiptMapTest extends TestCase
         $filtered = $map->filter(fn(PushReceipt $receipt) => $receipt->isSuccessful());
 
         $this->assertInstanceOf(PushReceiptMap::class, $filtered);
-        $this->assertSame(
-            ['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX', 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ'],
-            array_keys($filtered->toArray()),
-        );
+        $this->assertEquals([
+            'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX' => new SuccessfulPushReceipt(id: 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX'),
+            'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ' => new SuccessfulPushReceipt(id: 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ'),
+        ], $filtered->toArray());
     }
 
     #[Test]
@@ -258,6 +258,7 @@ class PushReceiptMapTest extends TestCase
         ]);
 
         $this->assertTrue($empty->isEmpty());
+        $this->assertFalse($empty->isNotEmpty());
         $this->assertFalse($notEmpty->isEmpty());
         $this->assertTrue($notEmpty->isNotEmpty());
     }

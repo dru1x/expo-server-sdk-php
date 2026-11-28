@@ -226,12 +226,30 @@ class SequenceTest extends TestCase
     }
 
     #[Test]
-    public function can_convert_a_sequence_to_json(): void
+    #[DataProvider('toJsonProvider')]
+    public function can_convert_a_sequence_to_json(array $items, string $expected): void
     {
-        $sequence = Sequence::make([1, 'two', ['three' => 3]]);
+        $sequence = Sequence::make($items);
 
-        $this->assertSame('[1,"two",{"three":3}]', $sequence->toJson());
-        $this->assertSame('[1,"two",{"three":3}]', json_encode($sequence));
+        $this->assertSame($expected, $sequence->toJson());
+        $this->assertSame($expected, json_encode($sequence));
+    }
+
+    #[Test]
+    public function a_filtered_sequence_converts_to_a_json_array(): void
+    {
+        $filtered = Sequence::make([1, 2, 3])->filter(fn(int $number) => $number !== 1);
+
+        $this->assertSame('[2,3]', $filtered->toJson());
+    }
+
+    #[Test]
+    public function a_chunked_sequence_converts_to_json_arrays(): void
+    {
+        $chunks = Sequence::make([1, 2, 3])->chunk(2);
+
+        $this->assertSame('[1,2]', $chunks[0]->toJson());
+        $this->assertSame('[3]', $chunks[1]->toJson());
     }
 
     #[Test]
@@ -348,6 +366,16 @@ class SequenceTest extends TestCase
             'integers with initial' => [[1, 2, 3], fn(int $carry, int $item) => $carry + $item, 4, 10],
             'strings' => [['one', 'two', 'three'], fn(string $carry, string $item) => $carry . $item, '', 'onetwothree'],
             'strings with initial' => [['one', 'two', 'three'], fn(string $carry, string $item) => $carry . $item, 'zero', 'zeroonetwothree'],
+        ];
+    }
+
+    public static function toJsonProvider(): array
+    {
+        return [
+            'list' => [[1, 'two', ['three' => 3]], '[1,"two",{"three":3}]'],
+            'non-sequential integer keys' => [[3 => 1, 7 => 2], '[1,2]'],
+            'string keys' => [['foo' => 1, 'bar' => 2], '[1,2]'],
+            'empty' => [[], '[]'],
         ];
     }
 

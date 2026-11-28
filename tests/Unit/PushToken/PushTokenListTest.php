@@ -239,9 +239,13 @@ class PushTokenListTest extends TestCase
             fn(PushToken $token) => $token->value !== 'ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]',
         );
 
-        $this->assertCount(5, $filteredCollection);
-        $this->assertSame(range(0, 4), array_keys($filteredCollection->toArray()));
-        $this->assertSame($collection->get(5), $filteredCollection->get(4));
+        $this->assertEquals([
+            new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+            new PushToken('ExponentPushToken[yyyyyyyyyyyyyyyyyyyyyy]'),
+            new PushToken('ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]'),
+            new PushToken('ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]'),
+            new PushToken('ExponentPushToken[cccccccccccccccccccccc]'),
+        ], $filteredCollection->toArray());
     }
 
     #[Test]

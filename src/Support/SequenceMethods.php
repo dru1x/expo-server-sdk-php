@@ -35,18 +35,14 @@ trait SequenceMethods
     public function merge(Sequence $other): static
     {
         return new static(
-            array_values(
-                array_merge($this->values, $other->toArray()),
-            ),
+            array_merge($this->values, $other->toArray())
         );
     }
 
     public function filter(callable $callback): static
     {
         return new static(
-            array_values(
-                array_filter($this->values, $callback, ARRAY_FILTER_USE_BOTH),
-            ),
+            array_filter($this->values, $callback, ARRAY_FILTER_USE_BOTH)
         );
     }
 

@@ -139,9 +139,13 @@ class PushReceiptIdListTest extends TestCase
             fn(string $receiptId) => $receiptId !== 'YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY',
         );
 
-        $this->assertCount(5, $filteredCollection);
-        $this->assertSame(range(0, 4), array_keys($filteredCollection->toArray()));
-        $this->assertSame($collection->get(2), $filteredCollection->get(1));
+        $this->assertSame([
+            'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX',
+            'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ',
+            'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA',
+            'BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB',
+            'CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC',
+        ], $filteredCollection->toArray());
     }
 
     #[Test]

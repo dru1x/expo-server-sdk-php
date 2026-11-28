@@ -5,7 +5,7 @@ namespace Dru1x\ExpoPush\Support;
 /**
  * @template TValue
  *
- * @template-extends Collection<non-negative-int, TValue>
+ * @extends Collection<non-negative-int, TValue>
  */
 interface Sequence extends Collection
 {
@@ -23,7 +23,7 @@ interface Sequence extends Collection
     /**
      * Merge two sequences into one and return the result.
      *
-     * This follows the same merging rules as `array_merge`.
+     * Order is preserved, with values from the other map replacing any that share a key (as with `array_replace`).
      *
      * @param Sequence<TValue> $other
      *

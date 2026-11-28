@@ -237,9 +237,12 @@ class PushMessageListTest extends TestCase
             fn(PushMessage $message) => $message->to->value !== 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]',
         );
 
-        $this->assertCount(4, $filteredCollection);
-        $this->assertSame(range(0, 3), array_keys($filteredCollection->toArray()));
-        $this->assertSame($collection->get(4), $filteredCollection->get(3));
+        $this->assertEquals([
+            new PushMessage(to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'), title: 'Test Notification 1'),
+            new PushMessage(to: new PushToken('ExponentPushToken[yyyyyyyyyyyyyyyyyyyyyy]'), title: 'Test Notification 2'),
+            new PushMessage(to: new PushToken('ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]'), title: 'Test Notification 3'),
+            new PushMessage(to: new PushToken('ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]'), title: 'Test Notification 5'),
+        ], $filteredCollection->toArray());
     }
 
     #[Test]

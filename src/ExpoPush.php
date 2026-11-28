@@ -175,9 +175,9 @@ class ExpoPush
     /**
      * Make a request pool with a concurrency limit and error handler
      *
-     * @param int                 $batchSize The max number of elements to be sent per request
-     * @param int                 $totalCount The total number of elements being sent across all requests
-     * @param PushErrorList $errors A collection in which to store any push errors
+     * @param int           $batchSize The max number of elements to be sent per request
+     * @param int           $totalCount The total number of elements being sent across all requests
+     * @param PushErrorList $errors A list in which to store any push errors
      *
      * @return Pool
      */

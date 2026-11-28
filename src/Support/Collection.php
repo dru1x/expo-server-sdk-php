@@ -10,7 +10,7 @@ use JsonSerializable;
  * @template TKey of array-key
  * @template TValue
  *
- * @template-extends IteratorAggregate<TKey, TValue>
+ * @extends IteratorAggregate<TKey, TValue>
  */
 interface Collection extends Countable, IteratorAggregate, JsonSerializable
 {
@@ -68,6 +68,13 @@ interface Collection extends Countable, IteratorAggregate, JsonSerializable
     public function chunk(int $length): iterable;
 
     // Accessors ----
+
+    /**
+     * Get all the keys used in this collection.
+     *
+     * @return array<int, TKey>
+     */
+    public function keys(): array;
 
     /**
      * Get a value at the given key.
