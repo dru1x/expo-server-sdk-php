@@ -287,6 +287,7 @@ class MapTest extends TestCase
             'sequential integer keys' => [[0 => 'foo', 1 => 'bar'], '{"0":"foo","1":"bar"}'],
             'non-sequential integer keys' => [[3 => 'foo', 7 => 'bar'], '{"3":"foo","7":"bar"}'],
             'empty' => [[], '{}'],
+            'list value' => [['x' => [1, 2], 'y' => [3,4]], '{"x":[1,2],"y":[3,4]}'],
         ];
     }
 
