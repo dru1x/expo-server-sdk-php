@@ -2,6 +2,8 @@
 
 namespace Dru1x\ExpoPush\Support;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\Utils;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -19,6 +21,16 @@ use Throwable;
  */
 trait RetriesRequests
 {
+    /**
+     * The longest `Retry-After` delay that will be waited for, in milliseconds; a longer one isn't retried
+     */
+    public const MAX_RETRY_AFTER_MS = 60_000;
+
+    /**
+     * Whether to randomise backoff delays ("full jitter"), so concurrent requests don't retry in lockstep
+     */
+    public bool $useJitter = true;
+
     /**
      * Send a synchronous request and retry if it fails.
      *
@@ -72,7 +84,20 @@ trait RetriesRequests
                 }
 
                 // Work out how long to delay the next attempt by, based on the retry config
-                $delayMs = $this->calculateRetryDelay($attempt, $retryInterval, $useExponentialBackoff);
+                $delayMs = $this->calculateRetryDelay($attempt, $retryInterval, $useExponentialBackoff, $this->useJitter);
+
+                // Honour any delay the server asked for, unless it's too long to wait
+                $retryAfterMs = $exception instanceof RequestException
+                    ? $this->parseRetryAfter($exception->getResponse()->header('Retry-After'))
+                    : null;
+
+                if ($retryAfterMs !== null) {
+                    if ($retryAfterMs > self::MAX_RETRY_AFTER_MS) {
+                        return isset($exceptionResponse) && $throwOnMaxTries === false ? $exceptionResponse : throw $exception;
+                    }
+
+                    $delayMs = max($delayMs, $retryAfterMs);
+                }
 
                 // Retry the request
                 return $this->sendAsyncWithRetries($request, $mockClient, $handleRetry, $attempt + 1, $delayMs);
@@ -89,8 +114,10 @@ trait RetriesRequests
             return true;
         }
 
-        // Otherwise only retry responses with a 5xx status
-        return $exception->getResponse()->status() >= 500;
+        // Otherwise only retry rate-limited (429) responses and responses with a 5xx status
+        $status = $exception->getResponse()->status();
+
+        return $status === 429 || $status >= 500;
     }
 
     /**
@@ -127,12 +154,57 @@ trait RetriesRequests
      * @param int $attempt The index of the attempt that has just taken place
      * @param int $interval The number of milliseconds to use as the base delay
      * @param bool $useExponentialBackoff If enabled, the interval will be doubled for each subsequent attempt
+     * @param bool $useJitter If enabled, a random delay between 0 and the calculated delay is used instead ("full jitter")
      * @return int The delay, in milliseconds
+     *
+     * @see https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
      */
-    protected function calculateRetryDelay(int $attempt, int $interval, bool $useExponentialBackoff): int
+    protected function calculateRetryDelay(int $attempt, int $interval, bool $useExponentialBackoff, bool $useJitter = false): int
     {
-        return $useExponentialBackoff
+        $delayMs = $useExponentialBackoff
             ? $interval * (2 ** ($attempt - 1))
             : $interval;
+
+        return $useJitter && $delayMs > 0
+            ? random_int(0, $delayMs)
+            : $delayMs;
+    }
+
+    /**
+     * Parse a `Retry-After` header value into a delay in milliseconds
+     *
+     * @param string|array<string>|null $value Either a number of seconds or an HTTP-date
+     * @param int|null $now The current Unix timestamp, for testing
+     * @return int|null The delay, or null if the header is missing or invalid
+     */
+    protected function parseRetryAfter(string|array|null $value, ?int $now = null): ?int
+    {
+        if (is_array($value)) {
+            $value = $value[0] ?? null;
+        }
+
+        $value = is_string($value) ? trim($value) : '';
+
+        if ($value === '') {
+            return null;
+        }
+
+        // A number of seconds
+        if (ctype_digit($value)) {
+            return (int) $value * 1000;
+        }
+
+        // An HTTP-date: IMF-fixdate, or one of the obsolete RFC 850 and asctime formats
+        $value = preg_replace('/\s+/', ' ', $value) ?? $value;
+
+        foreach (['D, d M Y H:i:s \G\M\T', 'l, d-M-y H:i:s \G\M\T', 'D M j H:i:s Y'] as $format) {
+            $date = DateTimeImmutable::createFromFormat("!$format", $value, new DateTimeZone('UTC'));
+
+            if ($date !== false) {
+                return max(0, $date->getTimestamp() - ($now ?? time())) * 1000;
+            }
+        }
+
+        return null;
     }
 }

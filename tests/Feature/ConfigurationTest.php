@@ -27,7 +27,7 @@ class ConfigurationTest extends TestCase
     #[Test]
     public function retry_config_is_passed_to_connector(): void
     {
-        $config   = new RetryConfig(tries: 5, retryInterval: 250, useExponentialBackoff: false, throwOnMaxTries: false);
+        $config   = new RetryConfig(tries: 5, retryInterval: 250, useExponentialBackoff: false, useJitter: false, throwOnMaxTries: false);
         $expoPush = new ExpoPush(retryConfig: $config);
 
         /** @var ExpoPushConnector $connector */
@@ -36,6 +36,7 @@ class ConfigurationTest extends TestCase
         $this->assertSame(5, $connector->tries);
         $this->assertSame(250, $connector->retryInterval);
         $this->assertFalse($connector->useExponentialBackoff);
+        $this->assertFalse($connector->useJitter);
         $this->assertFalse($connector->throwOnMaxTries);
     }
 

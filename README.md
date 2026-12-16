@@ -41,9 +41,13 @@ $expoPush    = new ExpoPush($accessToken);
 
 ### Retrying Transient Failures
 
-By default, a request that fails due to a network issue (e.g. a timeout or connection error) or
-a `5xx` server error is automatically retried up to 3 times, with a 500ms base delay between
-attempts that doubles after each retry (exponential backoff). If all retries are exhausted, the
+By default, a request that fails due to a network issue (e.g. a timeout or connection error), a `429 Too Many
+Requests` response or a `5xx` server error is automatically tried up to 3 times, as
+[Expo recommends](https://docs.expo.dev/push-notifications/sending-notifications/#request-errors). The delay before
+each retry starts from a 1000ms base that doubles after each attempt (exponential backoff), and a random delay between
+zero and that value is used ("full jitter"), so concurrent requests don't all retry at the same moment. If the response
+includes a `Retry-After` header (in seconds or as an HTTP-date), the retry waits at least that long. A `Retry-After`
+longer than 60 seconds isn't waited for: the failure is recorded straight away. If all retries are exhausted, the
 original exception is thrown.
 
 This behaviour can be customised by supplying a `RetryConfig` to the constructor:
@@ -60,8 +64,9 @@ $expoPush = new ExpoPush(retryConfig: new RetryConfig(
 ```
 
 - `tries` — the maximum number of attempts to make for a single request (defaults to `3`).
-- `retryInterval` — the base delay between retries, in milliseconds (defaults to `500`).
+- `retryInterval` — the base delay between retries, in milliseconds (defaults to `1000`).
 - `useExponentialBackoff` — whether the delay should double after each attempt (defaults to `true`).
+- `useJitter` — whether to randomise each delay between zero and its calculated value (defaults to `true`).
 - `throwOnMaxTries` — whether an exception should be thrown once retries are exhausted
   (defaults to `true`); if set to `false`, the last error response is returned instead.
 
@@ -77,7 +82,7 @@ This can also be achieved using the `disabled()` helper:
 $expoPush = new ExpoPush(retryConfig: RetryConfig::disabled());
 ```
 
-Client errors (e.g. `4xx` responses) are never retried, since retrying is unlikely to change the
+Other client errors (`4xx` responses other than `429`) are never retried, since retrying is unlikely to change the
 outcome. If all retries are exhausted, the failure is recorded as a `PushError`.
 
 ### Sending Push Notifications
