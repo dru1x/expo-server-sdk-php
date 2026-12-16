@@ -225,6 +225,42 @@ class GetReceiptsRequestTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('missingErrorDetailsProvider')]
+    public function create_dto_from_response_maps_missing_error_code_to_unknown(array $receiptData): void
+    {
+        $request = new GetReceiptsRequest(
+            new PushReceiptIdList(),
+        );
+
+        $this->mockClient->addResponses([
+            GetReceiptsRequest::class => MockResponse::make(
+                body: ['data' => ['ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ' => $receiptData]],
+                headers: ['Content-Type' => 'application/json'],
+            ),
+        ]);
+
+        $dto = $request->createDtoFromResponse(
+            $this->connector->send($request),
+        );
+
+        $receipt = $dto->get('ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ');
+        $this->assertInstanceOf(FailedPushReceipt::class, $receipt);
+        $this->assertEquals(PushReceiptErrorCode::Unknown, $receipt->details->error);
+        $this->assertNull($receipt->details->expoPushToken);
+    }
+
+    public static function missingErrorDetailsProvider(): array
+    {
+        return [
+            'no details'       => [['status' => 'error', 'message' => 'Something went wrong']],
+            'null details'     => [['status' => 'error', 'message' => 'Something went wrong', 'details' => null]],
+            'empty details'    => [['status' => 'error', 'message' => 'Something went wrong', 'details' => []]],
+            'null error'       => [['status' => 'error', 'message' => 'Something went wrong', 'details' => ['error' => null]]],
+            'non-string error' => [['status' => 'error', 'message' => 'Something went wrong', 'details' => ['error' => ['nested']]]],
+        ];
+    }
+
+    #[Test]
     public function create_dto_from_response_throws_exception_when_body_cannot_be_decoded(): void
     {
         $request = new GetReceiptsRequest(

@@ -112,7 +112,9 @@ final class SendNotificationsRequest extends Request implements HasBody
             token: $token,
             message: $data['message'],
             details: new PushTicketDetails(
-                error: PushTicketErrorCode::tryFrom($detailsError) ?? PushTicketErrorCode::Unknown,
+                error: is_string($detailsError)
+                    ? PushTicketErrorCode::tryFrom($detailsError) ?? PushTicketErrorCode::Unknown
+                    : PushTicketErrorCode::Unknown,
                 expoPushToken: $detailsToken ? new PushToken($detailsToken) : null,
             ),
         );

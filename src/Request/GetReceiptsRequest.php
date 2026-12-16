@@ -104,7 +104,9 @@ final class GetReceiptsRequest extends Request implements HasBody
             id: $id,
             message: $data['message'],
             details: new PushReceiptDetails(
-                error: PushReceiptErrorCode::tryFrom($detailsError) ?? PushReceiptErrorCode::Unknown,
+                error: is_string($detailsError)
+                    ? PushReceiptErrorCode::tryFrom($detailsError) ?? PushReceiptErrorCode::Unknown
+                    : PushReceiptErrorCode::Unknown,
                 expoPushToken: $detailsToken ? new PushToken($detailsToken) : null,
             ),
         );

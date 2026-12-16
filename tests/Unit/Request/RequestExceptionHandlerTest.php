@@ -8,6 +8,7 @@ use Dru1x\ExpoPush\PushError\PushErrorCode;
 use Dru1x\ExpoPush\PushError\PushErrorList;
 use Dru1x\ExpoPush\Request\RequestExceptionHandler;
 use JsonException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -147,6 +148,41 @@ class RequestExceptionHandlerTest extends TestCase
         $this->assertNull($thirdError->details);
         $this->assertEquals(500, $thirdError->startIndex);
         $this->assertEquals(599, $thirdError->endIndex);
+    }
+
+    #[Test]
+    #[DataProvider('missingErrorCodeProvider')]
+    public function invoke_with_request_exception_and_missing_error_code_adds_unknown_push_error(array $responseError): void
+    {
+        $exceptionResponse = $this->createMock(Response::class);
+        $exceptionResponse
+            ->method('json')
+            ->with('errors')
+            ->willReturn([$responseError]);
+
+        $requestException = $this->createMock(RequestException::class);
+        $requestException
+            ->method('getResponse')
+            ->willReturn($exceptionResponse);
+
+        $handler = $this->handler;
+        $handler($requestException, 0);
+
+        $this->assertCount(1, $this->errors);
+
+        $error = $this->errors->get(0);
+        $this->assertEquals(PushErrorCode::Unknown, $error->code);
+        $this->assertEquals('Something went wrong', $error->message);
+        $this->assertNull($error->details);
+    }
+
+    public static function missingErrorCodeProvider(): array
+    {
+        return [
+            'no code'         => [['message' => 'Something went wrong']],
+            'null code'       => [['code' => null, 'message' => 'Something went wrong']],
+            'non-string code' => [['code' => ['nested'], 'message' => 'Something went wrong']],
+        ];
     }
 
     #[Test]

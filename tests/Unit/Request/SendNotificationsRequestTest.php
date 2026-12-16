@@ -15,6 +15,7 @@ use Dru1x\ExpoPush\Request\SendNotificationsRequest;
 use InvalidArgumentException;
 use JsonException;
 use OverflowException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Config;
@@ -202,6 +203,44 @@ class SendNotificationsRequestTest extends TestCase
         $ticket = $dto->get(0);
         $this->assertInstanceOf(FailedPushTicket::class, $ticket);
         $this->assertEquals(PushTicketErrorCode::Unknown, $ticket->details->error);
+    }
+
+    #[Test]
+    #[DataProvider('missingErrorDetailsProvider')]
+    public function create_dto_from_response_maps_missing_error_code_to_unknown(array $ticketData): void
+    {
+        $request = new SendNotificationsRequest(
+            new PushMessageList([
+                new PushMessage(to: new PushToken('ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]')),
+            ]),
+        );
+
+        $this->mockClient->addResponses([
+            SendNotificationsRequest::class => MockResponse::make(
+                body: ['data' => [$ticketData]],
+                headers: ['Content-Type' => 'application/json'],
+            ),
+        ]);
+
+        $dto = $request->createDtoFromResponse(
+            $this->connector->send($request),
+        );
+
+        $ticket = $dto->get(0);
+        $this->assertInstanceOf(FailedPushTicket::class, $ticket);
+        $this->assertEquals(PushTicketErrorCode::Unknown, $ticket->details->error);
+        $this->assertNull($ticket->details->expoPushToken);
+    }
+
+    public static function missingErrorDetailsProvider(): array
+    {
+        return [
+            'no details'       => [['status' => 'error', 'message' => 'Something went wrong']],
+            'null details'     => [['status' => 'error', 'message' => 'Something went wrong', 'details' => null]],
+            'empty details'    => [['status' => 'error', 'message' => 'Something went wrong', 'details' => []]],
+            'null error'       => [['status' => 'error', 'message' => 'Something went wrong', 'details' => ['error' => null]]],
+            'non-string error' => [['status' => 'error', 'message' => 'Something went wrong', 'details' => ['error' => ['nested']]]],
+        ];
     }
 
     #[Test]

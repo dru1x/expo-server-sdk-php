@@ -66,7 +66,9 @@ final class RequestExceptionHandler
             $responseErrorCode = $responseError['code'] ?? null;
 
             $this->errors->push(new PushError(
-                code: PushErrorCode::tryFrom($responseErrorCode) ?? PushErrorCode::Unknown,
+                code: is_string($responseErrorCode)
+                    ? PushErrorCode::tryFrom($responseErrorCode) ?? PushErrorCode::Unknown
+                    : PushErrorCode::Unknown,
                 message: $responseError['message'] ?? 'Unknown error',
                 details: $responseError['details'] ?? null,
                 startIndex: $startIndex,
