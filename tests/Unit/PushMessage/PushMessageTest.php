@@ -232,6 +232,46 @@ class PushMessageTest extends TestCase
     }
 
     #[Test]
+    public function from_array_throws_exception_when_to_is_empty_array(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A push message requires at least one recipient token');
+
+        PushMessage::fromArray([
+            'to' => [],
+        ]);
+    }
+
+    #[Test]
+    public function from_json_throws_exception_when_to_is_empty_array(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A push message requires at least one recipient token');
+
+        PushMessage::fromJson('{"to":[]}');
+    }
+
+    #[Test]
+    public function throws_exception_when_to_is_empty_token_list(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A push message requires at least one recipient token');
+
+        new PushMessage(to: new PushTokenList());
+    }
+
+    #[Test]
+    public function copy_throws_exception_when_to_is_empty_token_list(): void
+    {
+        $original = new PushMessage(to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A push message requires at least one recipient token');
+
+        $original->copy(to: new PushTokenList());
+    }
+
+    #[Test]
     public function from_array_throws_exception_when_rich_content_is_not_array(): void
     {
         $this->expectException(TypeError::class);
