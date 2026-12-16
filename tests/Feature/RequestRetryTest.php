@@ -138,6 +138,123 @@ class RequestRetryTest extends TestCase
     }
 
     #[Test]
+    public function rate_limited_responses_are_retried_and_eventually_succeed(): void
+    {
+        $service = new ExpoPush(retryConfig: new RetryConfig(tries: 2, retryInterval: 1));
+        $service->withMockClient($this->mockClient);
+
+        $this->mockClient->addResponses([
+            MockResponse::make(
+                body: ['errors' => [['code' => 'TOO_MANY_REQUESTS', 'message' => 'Slow down']]],
+                status: 429,
+                headers: ['Content-Type' => 'application/json'],
+            ),
+            MockResponse::make(
+                body: ['data' => [['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']]],
+                headers: ['Content-Type' => 'application/json'],
+            ),
+        ]);
+
+        $result = $service->sendNotification($this->makeMessage());
+
+        $this->mockClient->assertSentCount(2, SendNotificationsRequest::class);
+
+        $this->assertFalse($result->hasErrors());
+        $this->assertCount(1, $result->tickets);
+    }
+
+    #[Test]
+    public function rate_limited_responses_are_recorded_as_push_errors_once_retries_are_exhausted(): void
+    {
+        $service = new ExpoPush(retryConfig: new RetryConfig(tries: 2, retryInterval: 1));
+        $service->withMockClient($this->mockClient);
+
+        $this->mockClient->addResponses([
+            MockResponse::make(status: 429),
+            MockResponse::make(
+                body: ['errors' => [['code' => 'TOO_MANY_REQUESTS', 'message' => 'Slow down']]],
+                status: 429,
+                headers: ['Content-Type' => 'application/json'],
+            ),
+        ]);
+
+        $result = $service->sendNotification($this->makeMessage());
+
+        $this->mockClient->assertSentCount(2, SendNotificationsRequest::class);
+
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::TooManyRequests, $result->errors->get(0)->code);
+    }
+
+    #[Test]
+    public function a_retry_after_longer_than_the_maximum_is_not_waited_for(): void
+    {
+        $service = new ExpoPush(retryConfig: new RetryConfig(tries: 3, retryInterval: 1));
+        $service->withMockClient($this->mockClient);
+
+        $this->mockClient->addResponse(
+            MockResponse::make(status: 429, headers: ['Retry-After' => '3600']),
+        );
+
+        $result = $service->sendNotification($this->makeMessage());
+
+        $this->mockClient->assertSentCount(1, SendNotificationsRequest::class);
+
+        $this->assertTrue($result->hasErrors());
+    }
+
+    #[Test]
+    public function retry_after_is_used_as_the_minimum_retry_delay(): void
+    {
+        // This test sends through a mocked Guzzle handler rather than a Saloon MockClient, so
+        // undo the stray-request prevention enabled in setUp() for the duration of this test
+        Config::allowStrayRequests();
+
+        $recordingSender = new RecordingSender([
+            new GuzzleResponse(status: 429, headers: ['Retry-After' => '1']),
+            new GuzzleResponse(status: 503),
+            new GuzzleResponse(
+                status: 200,
+                headers: ['Content-Type' => 'application/json'],
+                body: json_encode(['data' => [['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']]]),
+            ),
+        ]);
+
+        $connector = $this->makeRecordingConnector($recordingSender, new RetryConfig(tries: 3, retryInterval: 2, useJitter: false));
+
+        $connector->sendAsync(new SendNotificationsRequest(new PushMessageList([$this->makeMessage()])))->wait();
+
+        // The 429 asked for 1 second, which beats the 2ms backoff; the 503 had no Retry-After, so the backoff applies
+        $this->assertSame([null, 1000, 4], $recordingSender->recordedDelays);
+    }
+
+    #[Test]
+    public function jitter_randomises_retry_delays_within_the_backoff_delay(): void
+    {
+        Config::allowStrayRequests();
+
+        $recordingSender = new RecordingSender([
+            new GuzzleResponse(status: 500),
+            new GuzzleResponse(status: 500),
+            new GuzzleResponse(status: 500),
+        ]);
+
+        $connector = $this->makeRecordingConnector($recordingSender, new RetryConfig(tries: 3, retryInterval: 2));
+
+        try {
+            $connector->sendAsync(new SendNotificationsRequest(new PushMessageList([$this->makeMessage()])))->wait();
+        } catch (RequestException) {
+            // Expected - every attempt failed
+        }
+
+        [$first, $second, $third] = $recordingSender->recordedDelays;
+
+        $this->assertNull($first);
+        $this->assertThat($second, $this->logicalOr($this->isNull(), $this->logicalAnd($this->greaterThanOrEqual(0), $this->lessThanOrEqual(2))));
+        $this->assertThat($third, $this->logicalOr($this->isNull(), $this->logicalAnd($this->greaterThanOrEqual(0), $this->lessThanOrEqual(4))));
+    }
+
+    #[Test]
     public function server_failures_are_retried_up_to_three_times_by_default(): void
     {
         $service = new ExpoPush();
@@ -209,7 +326,7 @@ class RequestRetryTest extends TestCase
             ),
         ]);
 
-        $retryConfig = new RetryConfig(tries: 3, retryInterval: 2, useExponentialBackoff: true);
+        $retryConfig = new RetryConfig(tries: 3, retryInterval: 2, useExponentialBackoff: true, useJitter: false);
 
         $connector = new class ($recordingSender, retryConfig: $retryConfig) extends ExpoPushConnector {
             public function __construct(protected Sender $testSender, RetryConfig $retryConfig)
@@ -232,6 +349,21 @@ class RequestRetryTest extends TestCase
     }
 
     // Helpers ----
+
+    protected function makeRecordingConnector(Sender $sender, RetryConfig $retryConfig): ExpoPushConnector
+    {
+        return new class ($sender, retryConfig: $retryConfig) extends ExpoPushConnector {
+            public function __construct(protected Sender $testSender, RetryConfig $retryConfig)
+            {
+                parent::__construct(retryConfig: $retryConfig);
+            }
+
+            public function sender(): Sender
+            {
+                return $this->testSender;
+            }
+        };
+    }
 
     protected function makeMessage(): PushMessage
     {

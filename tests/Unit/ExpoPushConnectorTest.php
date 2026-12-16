@@ -119,25 +119,27 @@ class ExpoPushConnectorTest extends TestCase
     }
 
     #[Test]
-    public function retry_configuration_defaults_to_three_tries_with_500ms_exponential_backoff(): void
+    public function retry_configuration_defaults_to_three_tries_with_1000ms_exponential_backoff_and_jitter(): void
     {
         $connector = new ExpoPushConnector();
 
         $this->assertSame(3, $connector->tries);
-        $this->assertSame(500, $connector->retryInterval);
+        $this->assertSame(1000, $connector->retryInterval);
         $this->assertTrue($connector->useExponentialBackoff);
+        $this->assertTrue($connector->useJitter);
         $this->assertTrue($connector->throwOnMaxTries);
     }
 
     #[Test]
     public function custom_retry_configuration_is_used_when_supplied(): void
     {
-        $retryConfig = new RetryConfig(tries: 5, retryInterval: 1000, useExponentialBackoff: false, throwOnMaxTries: false);
+        $retryConfig = new RetryConfig(tries: 5, retryInterval: 1000, useExponentialBackoff: false, useJitter: false, throwOnMaxTries: false);
         $connector = new ExpoPushConnector(retryConfig: $retryConfig);
 
         $this->assertSame(5, $connector->tries);
         $this->assertSame(1000, $connector->retryInterval);
         $this->assertFalse($connector->useExponentialBackoff);
+        $this->assertFalse($connector->useJitter);
         $this->assertFalse($connector->throwOnMaxTries);
     }
 

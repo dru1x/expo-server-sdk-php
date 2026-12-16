@@ -6,8 +6,9 @@ readonly class RetryConfig
 {
     public function __construct(
         public int  $tries = 3,
-        public int  $retryInterval = 500,
+        public int  $retryInterval = 1000,
         public bool $useExponentialBackoff = true,
+        public bool $useJitter = true,
         public bool $throwOnMaxTries = true,
     ) {}
 
@@ -16,7 +17,7 @@ readonly class RetryConfig
     /**
      * Configure retries using default settings.
      *
-     * Defaults: 3 tries, 500ms interval, exponential backoff.
+     * Defaults: 3 tries, 1000ms base interval, exponential backoff with full jitter.
      *
      * @return self
      */
@@ -39,6 +40,7 @@ readonly class RetryConfig
             tries: 1,
             retryInterval: 0,
             useExponentialBackoff: false,
+            useJitter: false,
         );
     }
 }

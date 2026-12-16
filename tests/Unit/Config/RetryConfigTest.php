@@ -9,13 +9,14 @@ use PHPUnit\Framework\TestCase;
 class RetryConfigTest extends TestCase
 {
     #[Test]
-    public function constructor_defaults_to_three_tries_with_500ms_exponential_backoff(): void
+    public function constructor_defaults_to_three_tries_with_1000ms_exponential_backoff_and_jitter(): void
     {
         $config = new RetryConfig();
 
         $this->assertSame(3, $config->tries);
-        $this->assertSame(500, $config->retryInterval);
+        $this->assertSame(1000, $config->retryInterval);
         $this->assertTrue($config->useExponentialBackoff);
+        $this->assertTrue($config->useJitter);
         $this->assertTrue($config->throwOnMaxTries);
     }
 
@@ -26,12 +27,14 @@ class RetryConfigTest extends TestCase
             tries: 5,
             retryInterval: 1000,
             useExponentialBackoff: false,
+            useJitter: false,
             throwOnMaxTries: false,
         );
 
         $this->assertSame(5, $config->tries);
         $this->assertSame(1000, $config->retryInterval);
         $this->assertFalse($config->useExponentialBackoff);
+        $this->assertFalse($config->useJitter);
         $this->assertFalse($config->throwOnMaxTries);
     }
 
@@ -41,8 +44,9 @@ class RetryConfigTest extends TestCase
         $config = RetryConfig::default();
 
         $this->assertSame(3, $config->tries);
-        $this->assertSame(500, $config->retryInterval);
+        $this->assertSame(1000, $config->retryInterval);
         $this->assertTrue($config->useExponentialBackoff);
+        $this->assertTrue($config->useJitter);
         $this->assertTrue($config->throwOnMaxTries);
     }
 
@@ -54,6 +58,7 @@ class RetryConfigTest extends TestCase
         $this->assertSame(1, $config->tries);
         $this->assertSame(0, $config->retryInterval);
         $this->assertFalse($config->useExponentialBackoff);
+        $this->assertFalse($config->useJitter);
 
         // throwOnMaxTries is left at its default, so the single attempt still throws on failure
         $this->assertTrue($config->throwOnMaxTries);
