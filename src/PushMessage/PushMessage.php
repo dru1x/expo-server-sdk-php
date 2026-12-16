@@ -16,6 +16,8 @@ final readonly class PushMessage implements JsonSerializable
 
     /**
      * @param array<mixed>|object|null $data
+     *
+     * @throws InvalidArgumentException if $to is an empty PushTokenList
      */
     public function __construct(
         public PushTokenList|PushToken $to,
@@ -37,7 +39,11 @@ final readonly class PushMessage implements JsonSerializable
         public ?string                 $tag = null,
         public ?bool                   $mutableContent = null,
         public ?bool                   $_contentAvailable = null,
-    ) {}
+    ) {
+        if ($this->to instanceof PushTokenList && $this->to->isEmpty()) {
+            throw new InvalidArgumentException('A push message requires at least one recipient token');
+        }
+    }
 
     // Helpers ----
 
