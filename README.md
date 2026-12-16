@@ -44,7 +44,8 @@ $expoPush    = new ExpoPush($accessToken);
 By default, a request that fails due to a network issue (e.g. a timeout or connection error) or
 a `5xx` server error is automatically retried up to 3 times, with a 500ms base delay between
 attempts that doubles after each retry (exponential backoff). If all retries are exhausted, the
-original exception is thrown.
+failure is recorded as a `PushError` on the result rather than thrown, so the results of other requests in the
+same batch are kept.
 
 This behaviour can be customised by supplying a `RetryConfig` to the constructor:
 
@@ -62,8 +63,6 @@ $expoPush = new ExpoPush(retryConfig: new RetryConfig(
 - `tries` — the maximum number of attempts to make for a single request (defaults to `3`).
 - `retryInterval` — the base delay between retries, in milliseconds (defaults to `500`).
 - `useExponentialBackoff` — whether the delay should double after each attempt (defaults to `true`).
-- `throwOnMaxTries` — whether an exception should be thrown once retries are exhausted
-  (defaults to `true`); if set to `false`, the last error response is returned instead.
 
 To disable retries entirely, set `tries` to `1`:
 
@@ -78,7 +77,7 @@ $expoPush = new ExpoPush(retryConfig: RetryConfig::disabled());
 ```
 
 Client errors (e.g. `4xx` responses) are never retried, since retrying is unlikely to change the
-outcome. If all retries are exhausted, the failure is recorded as a `PushError`.
+outcome. Like exhausted retries, they are recorded as a `PushError`.
 
 ### Sending Push Notifications
 

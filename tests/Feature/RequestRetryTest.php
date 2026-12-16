@@ -138,6 +138,44 @@ class RequestRetryTest extends TestCase
     }
 
     #[Test]
+    public function client_and_exhausted_server_errors_become_push_errors_without_losing_other_chunks(): void
+    {
+        $service = new ExpoPush(retryConfig: RetryConfig::disabled());
+        $service->withMockClient($this->mockClient);
+
+        $this->mockClient->addResponses([
+            MockResponse::make(
+                body: ['data' => array_fill(0, 100, ['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX'])],
+                headers: ['Content-Type' => 'application/json'],
+            ),
+            MockResponse::make(
+                body: ['errors' => [['code' => 'PUSH_TOO_MANY_EXPERIENCE_IDS', 'message' => 'Too many experience IDs']]],
+                status: 400,
+                headers: ['Content-Type' => 'application/json'],
+            ),
+            MockResponse::make(status: 503),
+        ]);
+
+        $messages = array_map(fn() => $this->makeMessage(), range(1, 250));
+
+        $result = $service->sendNotifications($messages);
+
+        $this->mockClient->assertSentCount(3, SendNotificationsRequest::class);
+
+        $this->assertCount(100, $result->tickets);
+        $this->assertCount(2, $result->errors);
+
+        $errorsByStart = [];
+        foreach ($result->errors as $error) {
+            $errorsByStart[$error->startIndex] = $error;
+        }
+
+        $this->assertEquals(PushErrorCode::PushTooManyExperienceIds, $errorsByStart[100]->code);
+        $this->assertEquals(PushErrorCode::Failed, $errorsByStart[200]->code);
+        $this->assertSame(249, $errorsByStart[200]->endIndex);
+    }
+
+    #[Test]
     public function server_failures_are_retried_up_to_three_times_by_default(): void
     {
         $service = new ExpoPush();
