@@ -6,13 +6,16 @@ use Composer\InstalledVersions;
 use Dru1x\ExpoPush\Config\RetryConfig;
 use Dru1x\ExpoPush\Support\RetriesRequests;
 use GuzzleHttp\Promise\PromiseInterface;
+use JsonException;
 use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Auth\TokenAuthenticator;
 use Saloon\Http\Connector;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Request;
+use Saloon\Http\Response;
 use Saloon\RateLimitPlugin\Contracts\RateLimitStore;
+use Saloon\RateLimitPlugin\Exceptions\LimitException;
 use Saloon\RateLimitPlugin\Limit;
 use Saloon\RateLimitPlugin\Stores\MemoryStore;
 use Saloon\RateLimitPlugin\Traits\HasRateLimits;
@@ -24,6 +27,11 @@ class ExpoPushConnector extends Connector
     use RetriesRequests;
 
     public const MAX_CONCURRENT_REQUESTS = 6;
+
+    /**
+     * How long to hold back further requests after a 429 response that has no `Retry-After` header
+     */
+    public const TOO_MANY_REQUESTS_BACKOFF_SECONDS = 5;
 
     private static ?string $sdkVersion = null;
 
@@ -74,6 +82,46 @@ class ExpoPushConnector extends Connector
     protected function resolveRateLimitStore(): RateLimitStore
     {
         return $this->rateLimitStore ?? new MemoryStore();
+    }
+
+    /**
+     * Delay further requests after a 429 response, instead of throwing a RateLimitReachedException
+     *
+     * The delay lasts for the response's `Retry-After` period, or {@see self::TOO_MANY_REQUESTS_BACKOFF_SECONDS}.
+     */
+    protected function getTooManyAttemptsLimiter(): Limit
+    {
+        return Limit::custom($this->handleTooManyAttempts(...))
+            ->everySeconds(self::TOO_MANY_REQUESTS_BACKOFF_SECONDS, 'custom')
+            ->sleep();
+    }
+
+    /**
+     * Record a failed response against the rate limits
+     *
+     * This mirrors the rate limit plugin's response middleware, which never runs for failed asynchronous
+     * responses. Failed responses count as a hit, and a 429 marks the "too many attempts" limit as exceeded.
+     * Unlike the middleware, this never re-sends the request: retries are left to {@see RetriesRequests}.
+     *
+     * @throws JsonException|LimitException
+     */
+    protected function handleFailedResponse(Response $response): void
+    {
+        if (!$this->rateLimitingEnabled) {
+            return;
+        }
+
+        $store = $this->rateLimitStore();
+
+        foreach ($this->getLimits() as $limit) {
+            $limit->update($store);
+
+            $limit->usesResponse()
+                ? $limit->handleResponse($response)
+                : $limit->hit();
+
+            $limit->save($store);
+        }
     }
 
     // Helpers ----

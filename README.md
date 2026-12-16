@@ -88,6 +88,10 @@ and sends them concurrently to Expo's Push API. The max request size, concurrenc
 set out in [Expo's Push API documentation](https://docs.expo.dev/push-notifications/sending-notifications/#http2-api). 
 Therefore, the maximum throughput of this method is 600 notifications per second.
 
+If Expo responds with `429 Too Many Requests`, further requests sharing the same rate limit store are held back until
+the response's `Retry-After` period has passed (or for 5 seconds, if it has none). Note that this wait blocks the
+current process.
+
 ```php
 use Dru1x\ExpoPush\PushError\PushErrorList;
 use Dru1x\ExpoPush\PushMessage\PushMessage;
