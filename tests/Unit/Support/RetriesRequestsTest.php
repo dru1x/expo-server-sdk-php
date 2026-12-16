@@ -5,6 +5,7 @@ namespace Dru1x\ExpoPush\Tests\Unit\Support;
 use Dru1x\ExpoPush\Support\RetriesRequests;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Saloon\Http\Response;
 
 class RetriesRequestsTest extends TestCase
 {
@@ -43,4 +44,6 @@ class RetryDelayCalculator
     {
         return $this->calculateRetryDelay($attempt, $interval, $useExponentialBackoff);
     }
+
+    protected function handleFailedResponse(Response $response): void {}
 }

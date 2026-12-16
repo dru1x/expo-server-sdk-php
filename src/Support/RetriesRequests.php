@@ -9,6 +9,7 @@ use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Connector;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Request;
+use Saloon\Http\Response;
 use Throwable;
 
 /**
@@ -117,9 +118,28 @@ trait RetriesRequests
                 ? $this->createFakeResponse($pendingRequest)
                 : $sender->sendAsync($pendingRequest);
 
-            return $requestPromise->then(fn($response) => $pendingRequest->executeResponsePipeline($response));
+            return $requestPromise->then(
+                fn($response) => $pendingRequest->executeResponsePipeline($response),
+                function (Throwable $exception): never {
+                    // Saloon rejects failed responses before the response pipeline runs, so response
+                    // middleware never sees them. Give the connector a chance to handle them here.
+                    if ($exception instanceof RequestException) {
+                        $this->handleFailedResponse($exception->getResponse());
+                    }
+
+                    throw $exception;
+                },
+            );
         });
     }
+
+    /**
+     * Handle a failed (4xx or 5xx) response to an asynchronous request, before it is considered for a retry.
+     *
+     * Response middleware doesn't run for failed asynchronous responses, so anything that needs to see every
+     * response (e.g. rate limiting) should be handled here.
+     */
+    abstract protected function handleFailedResponse(Response $response): void;
 
     /**
      * Calculate how long to delay the next retry attempt by, based on the retry config.
