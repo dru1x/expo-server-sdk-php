@@ -13,6 +13,7 @@ use Dru1x\ExpoPush\PushTicket\SuccessfulPushTicket;
 use Dru1x\ExpoPush\PushToken\PushToken;
 use Dru1x\ExpoPush\Request\SendNotificationsRequest;
 use Dru1x\ExpoPush\Support\PushStatus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Config;
@@ -552,6 +553,36 @@ class SendNotificationsTest extends TestCase
         $this->assertInstanceOf(FailedPushTicket::class, $second);
         $this->assertEquals(PushTicketErrorCode::DeviceNotRegistered, $second->details->error);
         $this->assertNull($second->details->expoPushToken);
+    }
+
+    #[Test]
+    #[DataProvider('malformedSendResponses')]
+    public function send_notifications_records_an_error_for_a_malformed_response(string $body, string $expectedMessage): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(1));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+        $this->assertStringContainsString($expectedMessage, $result->errors->get(0)->message);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function malformedSendResponses(): array
+    {
+        return [
+            'body is not a JSON object' => ['"hello"', 'Response could not be parsed'],
+            'body is not valid JSON'    => ['{not json', 'Response could not be parsed'],
+            'data is not a list'        => ['{"data": {"a": {"status": "ok", "id": "x"}}}', 'did not contain a list of push tickets'],
+            'ticket is not an object'   => ['{"data": ["nope"]}', 'Push ticket at index 0 is not an object'],
+            'ok ticket has no id'       => ['{"data": [{"status": "ok"}]}', 'Push ticket at index 0 has no receipt ID'],
+        ];
     }
 
     #[Test]

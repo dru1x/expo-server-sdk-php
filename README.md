@@ -135,10 +135,6 @@ If errors were encountered, they will be present in the `PushErrorList`, and the
 a gap in its keys that corresponds to the failed chunk of notifications. Each `PushError` has a `startIndex` and 
 `endIndex` identifying the affected notifications. Inspect the errors to find out what went wrong.
 
-A response that can't be trusted is also recorded as a `PushError` for its chunk, rather than throwing and losing the
-results of every other chunk. This covers a body that can't be parsed, a `2xx` response with `errors` and no `data`, a
-ticket count that doesn't match the number of notifications sent, and a ticket with an unrecognised status.
-
 ### Checking Tickets
 
 Once notifications have been sent, Expo recommends that 

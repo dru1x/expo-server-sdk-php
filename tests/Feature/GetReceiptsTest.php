@@ -10,6 +10,7 @@ use Dru1x\ExpoPush\PushReceipt\PushReceiptIdList;
 use Dru1x\ExpoPush\PushReceipt\SuccessfulPushReceipt;
 use Dru1x\ExpoPush\Request\GetReceiptsRequest;
 use Dru1x\ExpoPush\Support\PushStatus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Config;
@@ -420,6 +421,33 @@ class GetReceiptsTest extends TestCase
         $second = $result->receipts->get('YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY');
         $this->assertInstanceOf(FailedPushReceipt::class, $second);
         $this->assertNull($second->details->expoPushToken);
+    }
+
+    #[Test]
+    #[DataProvider('malformedReceiptResponses')]
+    public function get_receipts_records_an_error_for_a_malformed_response(string $body, string $expectedMessage): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+
+        $result = $this->service->getReceipts(['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']);
+
+        $this->assertCount(0, $result->receipts);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+        $this->assertStringContainsString($expectedMessage, $result->errors->get(0)->message);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function malformedReceiptResponses(): array
+    {
+        return [
+            'data is not a map'        => ['{"data": "nope"}', 'did not contain a map of push receipts'],
+            'receipt is not an object' => ['{"data": {"XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX": "nope"}}', "is not an object"],
+        ];
     }
 
     // Helpers ----

@@ -22,7 +22,6 @@ use Saloon\Http\Pool;
 use Saloon\Http\Response;
 use Saloon\RateLimitPlugin\Contracts\RateLimitStore;
 use Throwable;
-use UnexpectedValueException;
 
 class ExpoPush
 {
@@ -203,11 +202,8 @@ class ExpoPush
     protected function parseResponse(Response $response, int $requestIndex, RequestExceptionHandler $exceptionHandler): mixed
     {
         try {
+            // Saloon only ever returns an array here; a body that isn't a JSON object throws and is caught below
             $body = $response->json();
-
-            if (!is_array($body)) {
-                throw new UnexpectedValueException('Response body was not a JSON object');
-            }
 
             // Expo can include request-level errors in a successful response
             $responseErrors = $body['errors'] ?? null;
