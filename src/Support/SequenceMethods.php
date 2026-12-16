@@ -6,6 +6,8 @@ namespace Dru1x\ExpoPush\Support;
  * Standard sequence methods
  *
  * @template TValue
+ *
+ * @internal Not part of the public API: this may change in any release without notice.
  */
 trait SequenceMethods
 {

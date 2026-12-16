@@ -4,6 +4,9 @@ namespace Dru1x\ExpoPush\Support;
 
 use JsonException;
 
+/**
+ * @internal Not part of the public API: this may change in any release without notice.
+ */
 trait ConvertsToJson
 {
     use ConvertsToArray;

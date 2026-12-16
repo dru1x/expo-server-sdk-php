@@ -21,6 +21,9 @@ use Saloon\Http\Response;
 use Saloon\Traits\Plugins\AcceptsJson;
 use UnexpectedValueException;
 
+/**
+ * @internal Not part of the public API: this may change in any release without notice.
+ */
 final class SendNotificationsRequest extends Request implements HasBody
 {
     use AcceptsJson;
@@ -114,6 +117,8 @@ final class SendNotificationsRequest extends Request implements HasBody
             details: new PushTicketDetails(
                 error: PushTicketErrorCode::tryFrom($detailsError) ?? PushTicketErrorCode::Unknown,
                 expoPushToken: $detailsToken ? new PushToken($detailsToken) : null,
+                rawError: is_string($detailsError) ? $detailsError : null,
+                raw: is_array($data['details'] ?? null) ? $data['details'] : [],
             ),
         );
     }

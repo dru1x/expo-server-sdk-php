@@ -191,10 +191,30 @@ so the map may contain fewer receipts than the number of IDs requested, and `get
 receipt ID that is missing. If a missing ID isn't covered by a `PushError`, its receipt simply isn't ready yet and can 
 be requested again later.
 
+The `details` of a failed ticket or receipt has an `error` code enum. If Expo sends an error code this SDK doesn't
+recognise yet, `error` is `Unknown`, and the original string is still available as `details->rawError`. The whole
+`details` object Expo sent, including any fields the SDK doesn't model, is available as `details->raw`.
+
 If errors were encountered, they will be present in the `PushErrorList`, and the receipts for the failed chunk of 
 receipt IDs will be absent from the `PushReceiptMap`. Each `PushError` has a `startIndex` and `endIndex` identifying 
 the affected positions in the list of receipt IDs that was passed to `getReceipts()`. Inspect the errors to find out 
 what went wrong.
+
+### Public API
+
+This package follows [semantic versioning](https://semver.org/). The public API covered by that promise is:
+
+- `ExpoPush` and its public methods (except `withMockClient()`, which is for testing only).
+- `Config\RetryConfig`.
+- The message, token, ticket, receipt, error and result types in the `PushMessage`, `PushToken`, `PushTicket`,
+  `PushReceipt`, `PushError` and `Result` namespaces, including their public methods.
+- The `Support\Collection`, `Support\Sequence` and `Support\Map` interfaces, `Support\PushStatus` and
+  `Support\Result`.
+
+Everything marked `@internal` is not covered and may change in any release. This includes `ExpoPushConnector`, the
+classes and traits in the `Request` namespace, and the helper traits in `Support` (`RetriesRequests`,
+`CollectionMethods`, `SequenceMethods`, `MapMethods` and the `Converts*` traits). The methods these traits add to
+public classes, such as `toArray()` and `toJson()`, are still public API on those classes.
 
 ### Further Information
 

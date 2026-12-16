@@ -10,6 +10,9 @@ use Saloon\Exceptions\Request\FatalRequestException;
 use Saloon\Exceptions\Request\RequestException;
 use Saloon\RateLimitPlugin\Exceptions\RateLimitReachedException;
 
+/**
+ * @internal Not part of the public API: this may change in any release without notice.
+ */
 final class RequestExceptionHandler
 {
     public function __construct(protected int $batchSize, protected int $totalCount, protected PushErrorList $errors) {}

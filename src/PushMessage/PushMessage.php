@@ -36,7 +36,7 @@ final readonly class PushMessage implements JsonSerializable
         public ?string                 $collapseId = null,
         public ?string                 $tag = null,
         public ?bool                   $mutableContent = null,
-        public ?bool                   $_contentAvailable = null,
+        public ?bool                   $contentAvailable = null,
     ) {}
 
     // Helpers ----
@@ -69,7 +69,7 @@ final readonly class PushMessage implements JsonSerializable
             collapseId: $this->collapseId,
             tag: $this->tag,
             mutableContent: $this->mutableContent,
-            _contentAvailable: $this->_contentAvailable,
+            contentAvailable: $this->contentAvailable,
         );
     }
 
@@ -123,6 +123,12 @@ final readonly class PushMessage implements JsonSerializable
         $data['to'] = is_array($data['to'])
             ? PushTokenList::fromArray($data['to'])
             : PushToken::fromString($data['to']);
+
+        // Accept Expo's deprecated `_contentAvailable` key as an alias for `contentAvailable`
+        if (array_key_exists('_contentAvailable', $data)) {
+            $data['contentAvailable'] ??= $data['_contentAvailable'];
+            unset($data['_contentAvailable']);
+        }
 
         if (isset($data['priority'])) {
             $data['priority'] = Priority::from($data['priority']);

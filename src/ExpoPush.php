@@ -21,16 +21,24 @@ use Saloon\Http\Pool;
 use Saloon\Http\Response;
 use Saloon\RateLimitPlugin\Contracts\RateLimitStore;
 
+/**
+ * The entry point for sending push notifications and checking receipts
+ */
 class ExpoPush
 {
     protected ExpoPushConnector $connector;
 
+    /**
+     * @param string|null         $authToken An Expo access token, if enhanced push security is enabled
+     * @param RateLimitStore|null $rateLimitStore Where to track rate limits; defaults to an in-memory store
+     * @param RetryConfig|null    $retryConfig How to retry failed requests; null uses `RetryConfig::default()`
+     */
     public function __construct(
         ?string $authToken = null,
         ?RateLimitStore $rateLimitStore = null,
-        ?RetryConfig $retryConfig = new RetryConfig(),
+        ?RetryConfig $retryConfig = null,
     ) {
-        $this->connector = new ExpoPushConnector($authToken, $rateLimitStore, $retryConfig);
+        $this->connector = new ExpoPushConnector($authToken, $rateLimitStore, $retryConfig ?? RetryConfig::default());
     }
 
     // Interface ----
