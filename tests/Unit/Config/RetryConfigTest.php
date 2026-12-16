@@ -16,7 +16,6 @@ class RetryConfigTest extends TestCase
         $this->assertSame(3, $config->tries);
         $this->assertSame(500, $config->retryInterval);
         $this->assertTrue($config->useExponentialBackoff);
-        $this->assertTrue($config->throwOnMaxTries);
     }
 
     #[Test]
@@ -26,13 +25,11 @@ class RetryConfigTest extends TestCase
             tries: 5,
             retryInterval: 1000,
             useExponentialBackoff: false,
-            throwOnMaxTries: false,
         );
 
         $this->assertSame(5, $config->tries);
         $this->assertSame(1000, $config->retryInterval);
         $this->assertFalse($config->useExponentialBackoff);
-        $this->assertFalse($config->throwOnMaxTries);
     }
 
     #[Test]
@@ -43,7 +40,6 @@ class RetryConfigTest extends TestCase
         $this->assertSame(3, $config->tries);
         $this->assertSame(500, $config->retryInterval);
         $this->assertTrue($config->useExponentialBackoff);
-        $this->assertTrue($config->throwOnMaxTries);
     }
 
     #[Test]
@@ -54,8 +50,5 @@ class RetryConfigTest extends TestCase
         $this->assertSame(1, $config->tries);
         $this->assertSame(0, $config->retryInterval);
         $this->assertFalse($config->useExponentialBackoff);
-
-        // throwOnMaxTries is left at its default, so the single attempt still throws on failure
-        $this->assertTrue($config->throwOnMaxTries);
     }
 }

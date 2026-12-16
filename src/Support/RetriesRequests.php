@@ -41,15 +41,11 @@ trait RetriesRequests
 
                 $maxTries = $request->tries ?? $this->tries;
                 $retryInterval = $request->retryInterval ?? $this->retryInterval;
-                $throwOnMaxTries = $request->throwOnMaxTries ?? $this->throwOnMaxTries;
                 $useExponentialBackoff = $request->useExponentialBackoff ?? $this->useExponentialBackoff;
 
                 // Ensure that max tries is 1 or greater, and retry interval is 0 or greater
                 $maxTries = max($maxTries, 1);
                 $retryInterval = max($retryInterval, 0);
-
-                // Extract the included exception response, if possible
-                $exceptionResponse = $exception instanceof RequestException ? $exception->getResponse() : null;
 
                 // Handle a totally failed request
                 if ($exception instanceof FatalRequestException) {
@@ -57,8 +53,11 @@ trait RetriesRequests
                 }
 
                 // Handle max tries being exhausted
+                //
+                // The failure is always passed on as a rejection (unlike Saloon's `throwOnMaxTries`), so the pool's
+                // exception handler records it as a push error
                 if ($attempt === $maxTries) {
-                    return isset($exceptionResponse) && $throwOnMaxTries === false ? $exceptionResponse : throw $exception;
+                    throw $exception;
                 }
 
                 // Check if retries are allowed for this request
@@ -68,7 +67,7 @@ trait RetriesRequests
 
                 // Handle retries being disallowed
                 if ($allowRetry === false) {
-                    return isset($exceptionResponse) && $throwOnMaxTries === false ? $exceptionResponse : throw $exception;
+                    throw $exception;
                 }
 
                 // Work out how long to delay the next attempt by, based on the retry config

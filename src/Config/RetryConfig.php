@@ -8,7 +8,6 @@ readonly class RetryConfig
         public int  $tries = 3,
         public int  $retryInterval = 500,
         public bool $useExponentialBackoff = true,
-        public bool $throwOnMaxTries = true,
     ) {}
 
     // Presets ----
@@ -28,8 +27,7 @@ readonly class RetryConfig
     /**
      * Disable retries entirely (a single attempt, no delay).
      *
-     * Failures still throw immediately, since `throwOnMaxTries` is unaffected and
-     * remains `true` by default.
+     * A failed attempt is still recorded as a `PushError`, just without being retried first.
      *
      * @return self
      */

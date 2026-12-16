@@ -37,7 +37,6 @@ class ExpoPushConnector extends Connector
         $this->tries = $retryConfig->tries;
         $this->retryInterval = $retryConfig->retryInterval;
         $this->useExponentialBackoff = $retryConfig->useExponentialBackoff;
-        $this->throwOnMaxTries = $retryConfig->throwOnMaxTries;
     }
 
     public function resolveBaseUrl(): string
