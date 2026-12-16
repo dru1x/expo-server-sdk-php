@@ -47,7 +47,7 @@ final class SendNotificationsRequest extends Request implements HasBody
      * @param Response $response
      *
      * @return PushTicketList
-     * @throws UnexpectedValueException If the response body could not be decoded
+     * @throws UnexpectedValueException If the response body could not be decoded, or doesn't contain one valid ticket per token
      */
     public function createDtoFromResponse(Response $response): PushTicketList
     {
@@ -60,19 +60,38 @@ final class SendNotificationsRequest extends Request implements HasBody
             );
         }
 
-        $tokens  = $this->pushMessages->getTokens();
+        if (!is_array($data) || !array_is_list($data)) {
+            throw new UnexpectedValueException('Response did not contain a list of push tickets');
+        }
+
+        $tokens = $this->pushMessages->getTokens();
+
+        // Tickets are matched to tokens by position, so a count mismatch means none of them can be trusted
+        if (count($data) !== $tokens->count()) {
+            throw new UnexpectedValueException(
+                "Response contained " . count($data) . " push tickets for {$tokens->count()} push tokens",
+            );
+        }
+
         $tickets = new PushTicketList();
 
         foreach ($data as $index => $ticketData) {
 
+            if (!is_array($ticketData)) {
+                throw new UnexpectedValueException("Push ticket at index $index is not an object");
+            }
+
             // Get the corresponding token and parse the ticket status
             $token  = $tokens->get($index);
-            $status = PushStatus::from($ticketData['status']);
+            $status = is_string($ticketData['status'] ?? null) ? PushStatus::tryFrom($ticketData['status']) : null;
 
             // Instantiate and add a ticket to the collection based on the status
             $tickets->push(match ($status) {
-                PushStatus::Ok    => $this->makeSuccessfulPushTicket($token, $ticketData),
+                PushStatus::Ok    => $this->makeSuccessfulPushTicket($token, $ticketData, $index),
                 PushStatus::Error => $this->makeFailedPushTicket($token, $ticketData),
+                null              => throw new UnexpectedValueException(
+                    "Push ticket at index $index has an unrecognised status: " . json_encode($ticketData['status'] ?? null),
+                ),
             });
         }
 
@@ -82,40 +101,69 @@ final class SendNotificationsRequest extends Request implements HasBody
     /**
      * Make a SuccessfulPushTicket from the given data
      *
-     * @param PushToken         $token
-     * @param array{id: string} $data
+     * @param PushToken            $token
+     * @param array<string, mixed> $data
+     * @param int                  $index
      *
      * @return SuccessfulPushTicket
+     * @throws UnexpectedValueException If the ticket has no receipt ID
      */
-    protected function makeSuccessfulPushTicket(PushToken $token, array $data): SuccessfulPushTicket
+    protected function makeSuccessfulPushTicket(PushToken $token, array $data, int $index): SuccessfulPushTicket
     {
+        $receiptId = $data['id'] ?? null;
+
+        if (!is_string($receiptId) || $receiptId === '') {
+            throw new UnexpectedValueException("Push ticket at index $index has no receipt ID");
+        }
+
         return new SuccessfulPushTicket(
             token: $token,
-            receiptId: $data['id'],
+            receiptId: $receiptId,
         );
     }
 
     /**
      * Make a FailedPushTicket from the given data
      *
-     * @param PushToken                                                                       $token
-     * @param array{message: string, details: ?array{error: ?string, expoPushToken: ?string}} $data
+     * Parsing is lenient: a missing message becomes an empty string, and malformed details are ignored.
+     *
+     * @param PushToken            $token
+     * @param array<string, mixed> $data
      *
      * @return FailedPushTicket
      */
     protected function makeFailedPushTicket(PushToken $token, array $data): FailedPushTicket
     {
-        $detailsError = $data['details']['error'] ?? null;
-        $detailsToken = $data['details']['expoPushToken'] ?? null;
+        $message      = $data['message'] ?? null;
+        $details      = is_array($data['details'] ?? null) ? $data['details'] : [];
+        $detailsError = $details['error'] ?? null;
 
         return new FailedPushTicket(
             token: $token,
-            message: $data['message'],
+            message: is_string($message) ? $message : '',
             details: new PushTicketDetails(
-                error: PushTicketErrorCode::tryFrom($detailsError) ?? PushTicketErrorCode::Unknown,
-                expoPushToken: $detailsToken ? new PushToken($detailsToken) : null,
+                error: is_string($detailsError)
+                    ? PushTicketErrorCode::tryFrom($detailsError) ?? PushTicketErrorCode::Unknown
+                    : PushTicketErrorCode::Unknown,
+                expoPushToken: $this->parseDetailsToken($details['expoPushToken'] ?? null),
             ),
         );
+    }
+
+    /**
+     * Parse the token included in an error's details, ignoring it if it isn't valid
+     */
+    protected function parseDetailsToken(mixed $value): ?PushToken
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return new PushToken($value);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     // Internals ----

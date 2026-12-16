@@ -10,6 +10,7 @@ use Dru1x\ExpoPush\PushReceipt\PushReceiptMap;
 use Dru1x\ExpoPush\PushReceipt\SuccessfulPushReceipt;
 use Dru1x\ExpoPush\PushToken\PushToken;
 use Dru1x\ExpoPush\Support\PushStatus;
+use InvalidArgumentException;
 use JsonException;
 use OverflowException;
 use Saloon\Contracts\Body\HasBody;
@@ -44,7 +45,7 @@ final class GetReceiptsRequest extends Request implements HasBody
      * @param Response $response
      *
      * @return PushReceiptMap Receipts keyed by their ID; receipts that are not yet ready are omitted by Expo
-     * @throws UnexpectedValueException If the response body could not be decoded
+     * @throws UnexpectedValueException If the response body could not be decoded, or contains an invalid receipt
      */
     public function createDtoFromResponse(Response $response): PushReceiptMap
     {
@@ -57,16 +58,29 @@ final class GetReceiptsRequest extends Request implements HasBody
             );
         }
 
+        if (!is_array($data)) {
+            throw new UnexpectedValueException('Response did not contain a map of push receipts');
+        }
+
         $receipts = new PushReceiptMap();
 
         foreach ($data as $id => $receiptData) {
 
+            $id = (string) $id;
+
+            if (!is_array($receiptData)) {
+                throw new UnexpectedValueException("Push receipt '$id' is not an object");
+            }
+
             // Parse the receipt status
-            $status = PushStatus::from($receiptData['status']);
+            $status = is_string($receiptData['status'] ?? null) ? PushStatus::tryFrom($receiptData['status']) : null;
 
             $receipts->put($id, match ($status) {
                 PushStatus::Ok    => $this->makeSuccessfulPushReceipt($id),
                 PushStatus::Error => $this->makeFailedPushReceipt($id, $receiptData),
+                null              => throw new UnexpectedValueException(
+                    "Push receipt '$id' has an unrecognised status: " . json_encode($receiptData['status'] ?? null),
+                ),
             });
         }
 
@@ -90,24 +104,45 @@ final class GetReceiptsRequest extends Request implements HasBody
     /**
      * Make a FailedPushReceipt from the given data
      *
-     * @param string $id
-     * @param array{message: string, details: array{error?: string, expoPushToken?: string}} $data
+     * Parsing is lenient: a missing message becomes an empty string, and malformed details are ignored.
+     *
+     * @param string               $id
+     * @param array<string, mixed> $data
      *
      * @return FailedPushReceipt
      */
     protected function makeFailedPushReceipt(string $id, array $data): FailedPushReceipt
     {
-        $detailsError = $data['details']['error'] ?? null;
-        $detailsToken = $data['details']['expoPushToken'] ?? null;
+        $message      = $data['message'] ?? null;
+        $details      = is_array($data['details'] ?? null) ? $data['details'] : [];
+        $detailsError = $details['error'] ?? null;
 
         return new FailedPushReceipt(
             id: $id,
-            message: $data['message'],
+            message: is_string($message) ? $message : '',
             details: new PushReceiptDetails(
-                error: PushReceiptErrorCode::tryFrom($detailsError) ?? PushReceiptErrorCode::Unknown,
-                expoPushToken: $detailsToken ? new PushToken($detailsToken) : null,
+                error: is_string($detailsError)
+                    ? PushReceiptErrorCode::tryFrom($detailsError) ?? PushReceiptErrorCode::Unknown
+                    : PushReceiptErrorCode::Unknown,
+                expoPushToken: $this->parseDetailsToken($details['expoPushToken'] ?? null),
             ),
         );
+    }
+
+    /**
+     * Parse the token included in an error's details, ignoring it if it isn't valid
+     */
+    protected function parseDetailsToken(mixed $value): ?PushToken
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return new PushToken($value);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     // Internals ----
