@@ -13,6 +13,7 @@ use Dru1x\ExpoPush\PushTicket\SuccessfulPushTicket;
 use Dru1x\ExpoPush\PushToken\PushToken;
 use Dru1x\ExpoPush\Request\SendNotificationsRequest;
 use Dru1x\ExpoPush\Support\PushStatus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Config;
@@ -443,7 +444,176 @@ class SendNotificationsTest extends TestCase
         $this->assertCount(0, $result->tickets);
     }
 
+    #[Test]
+    public function send_notifications_records_errors_from_a_successful_response_without_data(): void
+    {
+        $this->addJsonResponse([
+            'errors' => [['code' => 'PUSH_TOO_MANY_EXPERIENCE_IDS', 'message' => 'Too many experience IDs', 'details' => ['@a/b' => []]]],
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(3));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::PushTooManyExperienceIds, $result->errors->get(0)->code);
+        $this->assertSame(0, $result->errors->get(0)->startIndex);
+        $this->assertSame(2, $result->errors->get(0)->endIndex);
+    }
+
+    #[Test]
+    public function send_notifications_records_an_error_for_a_successful_response_with_neither_data_nor_errors(): void
+    {
+        $this->addJsonResponse(['something' => 'else']);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(3));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+    }
+
+    #[Test]
+    public function send_notifications_keeps_tickets_and_records_errors_when_a_response_has_both(): void
+    {
+        $this->addJsonResponse([
+            'data'   => [['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']],
+            'errors' => [['code' => 'UNKNOWN_ERROR', 'message' => 'Something odd happened']],
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(1));
+
+        $this->assertCount(1, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Unknown, $result->errors->get(0)->code);
+    }
+
+    #[Test]
+    public function send_notifications_records_an_error_when_there_are_more_tickets_than_tokens(): void
+    {
+        $this->addJsonResponse([
+            'data' => array_fill(0, 3, ['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']),
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(2));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+        $this->assertStringContainsString('3 push tickets for 2 push tokens', $result->errors->get(0)->message);
+    }
+
+    #[Test]
+    public function send_notifications_records_an_error_when_there_are_fewer_tickets_than_tokens(): void
+    {
+        $this->addJsonResponse([
+            'data' => [['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']],
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(2));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertStringContainsString('1 push tickets for 2 push tokens', $result->errors->get(0)->message);
+    }
+
+    #[Test]
+    public function send_notifications_records_an_error_for_an_unrecognised_ticket_status(): void
+    {
+        $this->addJsonResponse([
+            'data' => [['status' => 'pending', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']],
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(1));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertStringContainsString('unrecognised status: "pending"', $result->errors->get(0)->message);
+    }
+
+    #[Test]
+    public function send_notifications_accepts_an_error_ticket_without_a_message_or_with_an_invalid_details_token(): void
+    {
+        $this->addJsonResponse([
+            'data' => [
+                ['status' => 'error', 'details' => ['error' => 'DeviceNotRegistered']],
+                ['status' => 'error', 'message' => 'Bad token', 'details' => ['error' => 'DeviceNotRegistered', 'expoPushToken' => 'not-a-token']],
+            ],
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(2));
+
+        $this->assertFalse($result->hasErrors());
+        $this->assertCount(2, $result->tickets);
+
+        $first = $result->tickets->get(0);
+        $this->assertInstanceOf(FailedPushTicket::class, $first);
+        $this->assertSame('', $first->message);
+
+        $second = $result->tickets->get(1);
+        $this->assertInstanceOf(FailedPushTicket::class, $second);
+        $this->assertEquals(PushTicketErrorCode::DeviceNotRegistered, $second->details->error);
+        $this->assertNull($second->details->expoPushToken);
+    }
+
+    #[Test]
+    #[DataProvider('malformedSendResponses')]
+    public function send_notifications_records_an_error_for_a_malformed_response(string $body, string $expectedMessage): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(1));
+
+        $this->assertCount(0, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+        $this->assertStringContainsString($expectedMessage, $result->errors->get(0)->message);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function malformedSendResponses(): array
+    {
+        return [
+            'body is not a JSON object' => ['"hello"', 'Response could not be parsed'],
+            'body is not valid JSON'    => ['{not json', 'Response could not be parsed'],
+            'data is not a list'        => ['{"data": {"a": {"status": "ok", "id": "x"}}}', 'did not contain a list of push tickets'],
+            'ticket is not an object'   => ['{"data": ["nope"]}', 'Push ticket at index 0 is not an object'],
+            'ok ticket has no id'       => ['{"data": [{"status": "ok"}]}', 'Push ticket at index 0 has no receipt ID'],
+        ];
+    }
+
+    #[Test]
+    public function send_notifications_keeps_other_chunks_when_one_response_is_malformed(): void
+    {
+        $this->addJsonResponse([
+            'data' => array_fill(0, 100, ['status' => 'ok', 'id' => 'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']),
+        ]);
+        $this->addJsonResponse([
+            'data' => array_fill(0, 50, ['status' => 'bogus']),
+        ]);
+
+        $result = $this->service->sendNotifications($this->generatePushMessages(150));
+
+        $this->assertCount(100, $result->tickets);
+        $this->assertCount(1, $result->errors);
+        $this->assertSame(100, $result->errors->get(0)->startIndex);
+        $this->assertSame(149, $result->errors->get(0)->endIndex);
+    }
+
     // Helpers ----
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    protected function addJsonResponse(array $body): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+    }
 
     protected function generatePushMessage(): PushMessage
     {

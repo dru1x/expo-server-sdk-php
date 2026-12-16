@@ -8,6 +8,7 @@ use Dru1x\ExpoPush\PushMessage\PushMessage;
 use Dru1x\ExpoPush\PushMessage\PushMessageList;
 use Dru1x\ExpoPush\PushReceipt\PushReceiptMap;
 use Dru1x\ExpoPush\PushReceipt\PushReceiptIdList;
+use Dru1x\ExpoPush\PushTicket\PushTicketList;
 use Dru1x\ExpoPush\PushTicket\PushTicketMap;
 use Dru1x\ExpoPush\Request\GetReceiptsRequest;
 use Dru1x\ExpoPush\Request\RequestExceptionHandler;
@@ -20,6 +21,7 @@ use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Pool;
 use Saloon\Http\Response;
 use Saloon\RateLimitPlugin\Contracts\RateLimitStore;
+use Throwable;
 
 class ExpoPush
 {
@@ -57,8 +59,9 @@ class ExpoPush
         $errors  = new PushErrorList();
 
         // Prepare a new request pool
-        $batchSize = SendNotificationsRequest::MAX_NOTIFICATION_COUNT;
-        $pool      = $this->makeRequestPool($batchSize, $pushMessages->notificationCount(), $errors);
+        $batchSize        = SendNotificationsRequest::MAX_NOTIFICATION_COUNT;
+        $exceptionHandler = new RequestExceptionHandler($batchSize, $pushMessages->notificationCount(), $errors);
+        $pool             = $this->makeRequestPool($exceptionHandler);
 
         // Split the message collection into a set of requests and add them to the pool
         $pool->setRequests(function () use ($batchSize, $pushMessages): Generator {
@@ -70,8 +73,14 @@ class ExpoPush
         });
 
         // When a response is received...
-        $pool->withResponseHandler(function (Response $response, int $requestIndex) use ($batchSize, $tickets): void {
-            $batch  = $response->dtoOrFail();
+        $pool->withResponseHandler(function (Response $response, int $requestIndex) use ($batchSize, $tickets, $exceptionHandler): void {
+            /** @var PushTicketList|null $batch */
+            $batch = $this->parseResponse($response, $requestIndex, $exceptionHandler);
+
+            if ($batch === null) {
+                return;
+            }
+
             $offset = $requestIndex * $batchSize;
 
             foreach ($batch as $index => $ticket) {
@@ -121,8 +130,9 @@ class ExpoPush
         $errors   = new PushErrorList();
 
         // Prepare a new request pool
-        $batchSize = GetReceiptsRequest::MAX_RECEIPT_COUNT;
-        $pool      = $this->makeRequestPool($batchSize, $receiptIds->count(), $errors);
+        $batchSize        = GetReceiptsRequest::MAX_RECEIPT_COUNT;
+        $exceptionHandler = new RequestExceptionHandler($batchSize, $receiptIds->count(), $errors);
+        $pool             = $this->makeRequestPool($exceptionHandler);
 
         // Split the receipt ID collection into a set of requests and add them to the pool
         $pool->setRequests(function () use ($batchSize, $receiptIds): Generator {
@@ -134,8 +144,13 @@ class ExpoPush
         });
 
         // When a response is received...
-        $pool->withResponseHandler(function (Response $response) use ($receipts): void {
-            $receipts->putAll($response->dtoOrFail());
+        $pool->withResponseHandler(function (Response $response, int $requestIndex) use ($receipts, $exceptionHandler): void {
+            /** @var PushReceiptMap|null $batch */
+            $batch = $this->parseResponse($response, $requestIndex, $exceptionHandler);
+
+            if ($batch !== null) {
+                $receipts->putAll($batch);
+            }
         });
 
         // Send all the requests
@@ -173,20 +188,61 @@ class ExpoPush
     }
 
     /**
+     * Parse a successful response into a DTO, recording any problems with it as push errors
+     *
+     * Nothing thrown while parsing escapes: a malformed response becomes a `PushError` covering the whole request, so
+     * the results of every other request in the pool are kept.
+     *
+     * @param Response                $response
+     * @param int                     $requestIndex The index of the request in the pool
+     * @param RequestExceptionHandler $exceptionHandler Records push errors for the request
+     *
+     * @return mixed The DTO, or null if the response didn't contain any usable data
+     */
+    protected function parseResponse(Response $response, int $requestIndex, RequestExceptionHandler $exceptionHandler): mixed
+    {
+        try {
+            // Saloon only ever returns an array here; a body that isn't a JSON object throws and is caught below
+            $body = $response->json();
+
+            // Expo can include request-level errors in a successful response
+            $responseErrors = $body['errors'] ?? null;
+            $hasErrors      = is_array($responseErrors) && $responseErrors !== [];
+
+            if ($hasErrors) {
+                $exceptionHandler->recordResponseErrors($requestIndex, $responseErrors);
+            }
+
+            if (!array_key_exists('data', $body)) {
+                // A response with neither data nor errors would otherwise look like nothing happened
+                if (!$hasErrors) {
+                    $exceptionHandler->recordFailure($requestIndex, 'Response did not contain any data');
+                }
+
+                return null;
+            }
+
+            return $response->dtoOrFail();
+        } catch (Throwable $exception) {
+            $exceptionHandler->recordFailure($requestIndex, "Response could not be parsed: {$exception->getMessage()}");
+
+            return null;
+        }
+    }
+
+    /**
      * Make a request pool with a concurrency limit and error handler
      *
-     * @param int           $batchSize The max number of elements to be sent per request
-     * @param int           $totalCount The total number of elements being sent across all requests
-     * @param PushErrorList $errors A list in which to store any push errors
+     * @param RequestExceptionHandler $exceptionHandler Records push errors for failed requests
      *
      * @return Pool
      */
-    protected function makeRequestPool(int $batchSize, int $totalCount, PushErrorList $errors): Pool
+    protected function makeRequestPool(RequestExceptionHandler $exceptionHandler): Pool
     {
         // Make a new pool with a concurrency limit and exception handler
         return $this->connector->pool(
             concurrency: $this->connector::MAX_CONCURRENT_REQUESTS,
-            exceptionHandler: new RequestExceptionHandler($batchSize, $totalCount, $errors),
+            exceptionHandler: $exceptionHandler,
         );
     }
 }

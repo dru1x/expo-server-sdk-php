@@ -10,6 +10,7 @@ use Dru1x\ExpoPush\PushReceipt\PushReceiptIdList;
 use Dru1x\ExpoPush\PushReceipt\SuccessfulPushReceipt;
 use Dru1x\ExpoPush\Request\GetReceiptsRequest;
 use Dru1x\ExpoPush\Support\PushStatus;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Saloon\Config;
@@ -359,7 +360,107 @@ class GetReceiptsTest extends TestCase
         $this->assertEquals(PushErrorCode::PushTooManyReceipts, $result->errors->get(0)->code);
     }
 
+    #[Test]
+    public function get_receipts_records_errors_from_a_successful_response_without_data(): void
+    {
+        $this->addJsonResponse([
+            'errors' => [['code' => 'PUSH_TOO_MANY_RECEIPTS', 'message' => 'Too many receipts']],
+        ]);
+
+        $result = $this->service->getReceipts($this->generatePushReceiptIds(3));
+
+        $this->assertCount(0, $result->receipts);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::PushTooManyReceipts, $result->errors->get(0)->code);
+    }
+
+    #[Test]
+    public function get_receipts_records_an_error_for_a_successful_response_with_neither_data_nor_errors(): void
+    {
+        $this->addJsonResponse([]);
+
+        $result = $this->service->getReceipts($this->generatePushReceiptIds(3));
+
+        $this->assertCount(0, $result->receipts);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+    }
+
+    #[Test]
+    public function get_receipts_records_an_error_for_an_unrecognised_receipt_status(): void
+    {
+        $this->addJsonResponse([
+            'data' => ['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX' => ['status' => 'pending']],
+        ]);
+
+        $result = $this->service->getReceipts(['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']);
+
+        $this->assertCount(0, $result->receipts);
+        $this->assertCount(1, $result->errors);
+        $this->assertStringContainsString('unrecognised status', $result->errors->get(0)->message);
+    }
+
+    #[Test]
+    public function get_receipts_accepts_an_error_receipt_without_a_message_or_with_an_invalid_details_token(): void
+    {
+        $this->addJsonResponse([
+            'data' => [
+                'XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX' => ['status' => 'error', 'details' => ['error' => 'MessageTooBig']],
+                'YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY' => ['status' => 'error', 'message' => 'Bad', 'details' => ['expoPushToken' => 'nope']],
+            ],
+        ]);
+
+        $result = $this->service->getReceipts(['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX', 'YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY']);
+
+        $this->assertFalse($result->hasErrors());
+
+        $first = $result->receipts->get('XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX');
+        $this->assertInstanceOf(FailedPushReceipt::class, $first);
+        $this->assertSame('', $first->message);
+
+        $second = $result->receipts->get('YYYYYYYY-YYYY-YYYY-YYYY-YYYYYYYYYYYY');
+        $this->assertInstanceOf(FailedPushReceipt::class, $second);
+        $this->assertNull($second->details->expoPushToken);
+    }
+
+    #[Test]
+    #[DataProvider('malformedReceiptResponses')]
+    public function get_receipts_records_an_error_for_a_malformed_response(string $body, string $expectedMessage): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+
+        $result = $this->service->getReceipts(['XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX']);
+
+        $this->assertCount(0, $result->receipts);
+        $this->assertCount(1, $result->errors);
+        $this->assertEquals(PushErrorCode::Failed, $result->errors->get(0)->code);
+        $this->assertStringContainsString($expectedMessage, $result->errors->get(0)->message);
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function malformedReceiptResponses(): array
+    {
+        return [
+            'data is not a map'        => ['{"data": "nope"}', 'did not contain a map of push receipts'],
+            'receipt is not an object' => ['{"data": {"XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX": "nope"}}', "is not an object"],
+        ];
+    }
+
     // Helpers ----
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    protected function addJsonResponse(array $body): void
+    {
+        $this->mockClient->addResponse(
+            MockResponse::make(body: $body, headers: ['Content-Type' => 'application/json']),
+        );
+    }
 
     protected function generatePushReceiptIds(int $count): PushReceiptIdList
     {
