@@ -135,6 +135,21 @@ If errors were encountered, they will be present in the `PushErrorList`, and the
 a gap in its keys that corresponds to the failed chunk of notifications. Each `PushError` has a `startIndex` and 
 `endIndex` identifying the affected notifications. Inspect the errors to find out what went wrong.
 
+Every message is validated before any request is sent. If a message can't be sent (for example, its `data` is larger
+than 4096 bytes or it can't be encoded as JSON), `sendNotifications()` throws an `InvalidPushMessageException` and
+**nothing is sent**. The exception's `messageIndex` property identifies the offending message, so it can be fixed or
+removed and the whole batch sent again without risk of duplicates.
+
+```php
+use Dru1x\ExpoPush\Exception\InvalidPushMessageException;
+
+try {
+    $result = $expoPush->sendNotifications($messages);
+} catch (InvalidPushMessageException $exception) {
+    // $exception->messageIndex is the index of the invalid message; nothing was sent
+}
+```
+
 ### Checking Tickets
 
 Once notifications have been sent, Expo recommends that 

@@ -3,6 +3,7 @@
 namespace Dru1x\ExpoPush;
 
 use Dru1x\ExpoPush\Config\RetryConfig;
+use Dru1x\ExpoPush\Exception\InvalidPushMessageException;
 use Dru1x\ExpoPush\PushError\PushErrorList;
 use Dru1x\ExpoPush\PushMessage\PushMessage;
 use Dru1x\ExpoPush\PushMessage\PushMessageList;
@@ -15,6 +16,8 @@ use Dru1x\ExpoPush\Request\SendNotificationsRequest;
 use Dru1x\ExpoPush\Result\GetReceiptsResult;
 use Dru1x\ExpoPush\Result\SendNotificationsResult;
 use Generator;
+use InvalidArgumentException;
+use OverflowException;
 use Saloon\Exceptions\InvalidPoolItemException;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Pool;
@@ -38,11 +41,14 @@ class ExpoPush
     /**
      * Send a set of push notifications
      *
-     * This supports request concurrency, with up to 6 requests being sent at once
+     * This supports request concurrency, with up to 6 requests being sent at once.
+     *
+     * Every message is validated before any request is sent, so an invalid message means nothing is sent at all.
      *
      * @param PushMessageList|array<PushMessage> $pushMessages
      *
      * @return SendNotificationsResult
+     * @throws InvalidPushMessageException If any message can't be sent; no notifications are sent
      * @throws InvalidPoolItemException
      */
     public function sendNotifications(PushMessageList|array $pushMessages): SendNotificationsResult
@@ -51,6 +57,9 @@ class ExpoPush
         if (is_array($pushMessages)) {
             $pushMessages = new PushMessageList($pushMessages);
         }
+
+        // Validate every message before sending anything, so a bad message can't strand earlier chunks
+        $this->validatePushMessages($pushMessages);
 
         // Prepare ticket and error collections
         $tickets = new PushTicketMap();
@@ -170,6 +179,22 @@ class ExpoPush
         $this->connector = $this->connector->withMockClient($mockClient);
 
         return $this;
+    }
+
+    /**
+     * Validate every push message in a batch before any of them are sent
+     *
+     * @throws InvalidPushMessageException If any message can't be sent
+     */
+    protected function validatePushMessages(PushMessageList $pushMessages): void
+    {
+        foreach ($pushMessages as $index => $pushMessage) {
+            try {
+                SendNotificationsRequest::validatePushMessage($pushMessage);
+            } catch (InvalidArgumentException|OverflowException $exception) {
+                throw new InvalidPushMessageException($index, $exception);
+            }
+        }
     }
 
     /**

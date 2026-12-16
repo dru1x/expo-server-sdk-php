@@ -15,6 +15,7 @@ use Saloon\Exceptions\Request\RequestException;
 use Saloon\Http\Response;
 use Saloon\RateLimitPlugin\Exceptions\RateLimitReachedException;
 use Saloon\RateLimitPlugin\Limit;
+use OverflowException;
 
 class RequestExceptionHandlerTest extends TestCase
 {
@@ -43,6 +44,21 @@ class RequestExceptionHandlerTest extends TestCase
         $this->assertEquals(PushErrorCode::Failed, $error->code);
         $this->assertEquals(100, $error->startIndex);
         $this->assertEquals(199, $error->endIndex);
+    }
+
+    #[Test]
+    public function invoke_with_non_http_exception_adds_failed_push_error(): void
+    {
+        $handler = $this->handler;
+        $handler(new OverflowException('Too much data'), 3);
+
+        $this->assertCount(1, $this->errors);
+
+        $error = $this->errors->get(0);
+        $this->assertEquals(PushErrorCode::Failed, $error->code);
+        $this->assertEquals('Too much data', $error->message);
+        $this->assertEquals(300, $error->startIndex);
+        $this->assertEquals(399, $error->endIndex);
     }
 
     #[Test]

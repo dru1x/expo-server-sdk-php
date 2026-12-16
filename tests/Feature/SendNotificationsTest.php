@@ -2,8 +2,11 @@
 
 /** @noinspection PhpUnhandledExceptionInspection */
 
+use Dru1x\ExpoPush\Exception\InvalidPushMessageException;
 use Dru1x\ExpoPush\ExpoPush;
+use Dru1x\ExpoPush\ExpoPushConnector;
 use Dru1x\ExpoPush\PushError\PushErrorCode;
+use Dru1x\ExpoPush\PushError\PushErrorList;
 use Dru1x\ExpoPush\PushMessage\PushMessage;
 use Dru1x\ExpoPush\PushMessage\PushMessageList;
 use Dru1x\ExpoPush\PushTicket\FailedPushTicket;
@@ -11,6 +14,7 @@ use Dru1x\ExpoPush\PushTicket\PushTicket;
 use Dru1x\ExpoPush\PushTicket\PushTicketErrorCode;
 use Dru1x\ExpoPush\PushTicket\SuccessfulPushTicket;
 use Dru1x\ExpoPush\PushToken\PushToken;
+use Dru1x\ExpoPush\Request\RequestExceptionHandler;
 use Dru1x\ExpoPush\Request\SendNotificationsRequest;
 use Dru1x\ExpoPush\Support\PushStatus;
 use PHPUnit\Framework\Attributes\Test;
@@ -18,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Saloon\Config;
 use Saloon\Http\Faking\MockClient;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\Response;
 
 class SendNotificationsTest extends TestCase
 {
@@ -441,6 +446,88 @@ class SendNotificationsTest extends TestCase
         $this->assertCount(1, $result->errors);
         $this->assertEquals(PushErrorCode::Unauthorized, $result->errors->get(0)->code);
         $this->assertCount(0, $result->tickets);
+    }
+
+    #[Test]
+    public function send_notifications_sends_nothing_when_a_message_in_a_later_chunk_has_too_much_data(): void
+    {
+        $messages = $this->generatePushMessages(249)->toArray();
+
+        $messages[] = new PushMessage(
+            to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+            title: 'Too much data',
+            data: ['content' => str_repeat('x', 5 * 1024)],
+        );
+
+        try {
+            $this->service->sendNotifications($messages);
+            $this->fail('Expected an InvalidPushMessageException to be thrown');
+        } catch (InvalidPushMessageException $exception) {
+            $this->assertSame(249, $exception->messageIndex);
+            $this->assertInstanceOf(OverflowException::class, $exception->getPrevious());
+        }
+
+        $this->mockClient->assertNothingSent();
+    }
+
+    #[Test]
+    public function send_notifications_sends_nothing_when_a_message_cannot_be_encoded(): void
+    {
+        $messages = $this->generatePushMessages(150)->toArray();
+
+        $messages[120] = new PushMessage(
+            to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+            title: "\xB1\x31",
+        );
+
+        try {
+            $this->service->sendNotifications($messages);
+            $this->fail('Expected an InvalidPushMessageException to be thrown');
+        } catch (InvalidPushMessageException $exception) {
+            $this->assertSame(120, $exception->messageIndex);
+            $this->assertInstanceOf(InvalidArgumentException::class, $exception->getPrevious());
+        }
+
+        $this->mockClient->assertNothingSent();
+    }
+
+    #[Test]
+    public function body_validation_failure_in_a_pooled_request_becomes_a_push_error_without_losing_other_chunks(): void
+    {
+        // Bypass ExpoPush's up-front validation to check the pool still copes if a request body can't be built
+        $validChunk   = $this->generatePushMessages(100);
+        $invalidChunk = new PushMessageList([
+            new PushMessage(
+                to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+                data: ['content' => str_repeat('x', 5 * 1024)],
+            ),
+        ]);
+
+        $this->mockClient->addResponse(
+            MockResponse::make(
+                body: ['data' => array_fill(0, 100, ['status' => 'ok', 'id' => $this->generatePushReceiptId()])],
+                headers: ['Content-Type' => 'application/json'],
+            ),
+        );
+
+        $connector = (new ExpoPushConnector())->withMockClient($this->mockClient);
+        $errors    = new PushErrorList();
+        $ticketCounts = [];
+
+        $connector->pool(
+            requests: [new SendNotificationsRequest($validChunk), new SendNotificationsRequest($invalidChunk)],
+            concurrency: 1,
+            responseHandler: function (Response $response, int $index) use (&$ticketCounts): void {
+                $ticketCounts[$index] = $response->dtoOrFail()->count();
+            },
+            exceptionHandler: new RequestExceptionHandler(100, 101, $errors),
+        )->send()->wait();
+
+        $this->assertSame([0 => 100], $ticketCounts);
+        $this->assertCount(1, $errors);
+        $this->assertEquals(PushErrorCode::Failed, $errors->get(0)->code);
+        $this->assertSame(100, $errors->get(0)->startIndex);
+        $this->assertSame(100, $errors->get(0)->endIndex);
     }
 
     // Helpers ----
