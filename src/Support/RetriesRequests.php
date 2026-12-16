@@ -16,6 +16,8 @@ use Throwable;
  *
  * @see Connector::send()
  * @see https://github.com/saloonphp/saloon/pull/323
+ *
+ * @internal Not part of the public API: this may change in any release without notice.
  */
 trait RetriesRequests
 {

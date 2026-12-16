@@ -117,7 +117,7 @@ class PushMessageTest extends TestCase
             collapseId: 'test-collapse-key',
             tag: 'test-tag',
             mutableContent: true,
-            _contentAvailable: false,
+            contentAvailable: false,
         );
 
         $this->assertSame($token, $message->to);
@@ -138,7 +138,7 @@ class PushMessageTest extends TestCase
         $this->assertEquals('test-collapse-key', $message->collapseId);
         $this->assertEquals('test-tag', $message->tag);
         $this->assertTrue($message->mutableContent);
-        $this->assertFalse($message->_contentAvailable);
+        $this->assertFalse($message->contentAvailable);
     }
 
     #[Test]
@@ -240,6 +240,43 @@ class PushMessageTest extends TestCase
             'to'          => 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]',
             'richContent' => 'not-an-array',
         ]);
+    }
+
+    #[Test]
+    public function content_available_is_serialised_as_content_available(): void
+    {
+        $message = new PushMessage(
+            to: new PushToken('ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'),
+            contentAvailable: true,
+        );
+
+        $json = json_decode(json_encode($message), true);
+
+        $this->assertTrue($json['contentAvailable']);
+        $this->assertArrayNotHasKey('_contentAvailable', $json);
+    }
+
+    #[Test]
+    public function from_array_accepts_deprecated_underscored_content_available(): void
+    {
+        $message = PushMessage::fromArray([
+            'to'                => 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]',
+            '_contentAvailable' => true,
+        ]);
+
+        $this->assertTrue($message->contentAvailable);
+    }
+
+    #[Test]
+    public function from_array_prefers_content_available_over_the_deprecated_alias(): void
+    {
+        $message = PushMessage::fromArray([
+            'to'                => 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]',
+            'contentAvailable'  => false,
+            '_contentAvailable' => true,
+        ]);
+
+        $this->assertFalse($message->contentAvailable);
     }
 
     #[Test]

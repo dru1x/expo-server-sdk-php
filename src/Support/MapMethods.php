@@ -9,6 +9,8 @@ use InvalidArgumentException;
  *
  * @template TKey of array-key
  * @template TValue
+ *
+ * @internal Not part of the public API: this may change in any release without notice.
  */
 trait MapMethods
 {

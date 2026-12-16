@@ -18,6 +18,9 @@ use Saloon\RateLimitPlugin\Stores\MemoryStore;
 use Saloon\RateLimitPlugin\Traits\HasRateLimits;
 use Throwable;
 
+/**
+ * @internal Not part of the public API: this may change in any release without notice.
+ */
 class ExpoPushConnector extends Connector
 {
     use HasRateLimits;

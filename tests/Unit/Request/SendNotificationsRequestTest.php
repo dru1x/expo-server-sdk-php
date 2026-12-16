@@ -187,6 +187,7 @@ class SendNotificationsRequestTest extends TestCase
                             'details' => [
                                 'error'         => 'SomeBrandNewErrorCode',
                                 'expoPushToken' => 'ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]',
+                                'extra'         => 'kept',
                             ],
                         ],
                     ],
@@ -202,6 +203,12 @@ class SendNotificationsRequestTest extends TestCase
         $ticket = $dto->get(0);
         $this->assertInstanceOf(FailedPushTicket::class, $ticket);
         $this->assertEquals(PushTicketErrorCode::Unknown, $ticket->details->error);
+        $this->assertSame('SomeBrandNewErrorCode', $ticket->details->rawError);
+        $this->assertSame('kept', $ticket->details->raw['extra']);
+        $this->assertSame(
+            ['error' => 'SomeBrandNewErrorCode', 'expoPushToken' => 'ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]', 'extra' => 'kept'],
+            json_decode(json_encode($ticket->details), true),
+        );
     }
 
     #[Test]

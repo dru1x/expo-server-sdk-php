@@ -40,6 +40,20 @@ class ConfigurationTest extends TestCase
     }
 
     #[Test]
+    public function null_retry_config_uses_the_default(): void
+    {
+        $expoPush = new ExpoPush(retryConfig: null);
+
+        /** @var ExpoPushConnector $connector */
+        $connector = (new ReflectionProperty(ExpoPush::class, 'connector'))->getValue($expoPush);
+        $default   = RetryConfig::default();
+
+        $this->assertSame($default->tries, $connector->tries);
+        $this->assertSame($default->retryInterval, $connector->retryInterval);
+        $this->assertSame($default->useExponentialBackoff, $connector->useExponentialBackoff);
+    }
+
+    #[Test]
     public function sdk_version_returns_correct_version(): void
     {
         $composer = json_decode(

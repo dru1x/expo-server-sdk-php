@@ -6,6 +6,9 @@ use Saloon\Enums\PipeOrder;
 use Saloon\Http\PendingRequest;
 use Saloon\Repositories\Body\StringBodyRepository;
 
+/**
+ * @internal Not part of the public API: this may change in any release without notice.
+ */
 trait CompressesBody
 {
     private const COMPRESSION_THRESHOLD = 1024;

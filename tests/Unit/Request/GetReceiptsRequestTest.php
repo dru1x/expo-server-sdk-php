@@ -161,6 +161,7 @@ class GetReceiptsRequestTest extends TestCase
                             'details' => [
                                 'error'         => 'SomeBrandNewErrorCode',
                                 'expoPushToken' => 'ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]',
+                                'extra'         => 'kept',
                             ],
                         ],
                     ],
@@ -176,6 +177,12 @@ class GetReceiptsRequestTest extends TestCase
         $receipt = $dto->get('ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ');
         $this->assertInstanceOf(FailedPushReceipt::class, $receipt);
         $this->assertEquals(PushReceiptErrorCode::Unknown, $receipt->details->error);
+        $this->assertSame('SomeBrandNewErrorCode', $receipt->details->rawError);
+        $this->assertSame('kept', $receipt->details->raw['extra']);
+        $this->assertSame(
+            ['error' => 'SomeBrandNewErrorCode', 'expoPushToken' => 'ExponentPushToken[zzzzzzzzzzzzzzzzzzzzzz]', 'extra' => 'kept'],
+            json_decode(json_encode($receipt->details), true),
+        );
     }
 
     #[Test]
