@@ -37,7 +37,12 @@ trait RetriesRequests
 
         // Send off the request asynchronously (deferring it if this is a retry) and register a rejection handler
         return $this->sendAsyncDelayed($request, $mockClient, $delayMs)
-            ->otherwise(function (FatalRequestException|RequestException $exception) use ($request, $mockClient, $handleRetry, $attempt) {
+            ->otherwise(function (Throwable $exception) use ($request, $mockClient, $handleRetry, $attempt) {
+
+                // Only HTTP failures can be retried; anything else (e.g. a body that fails validation) is passed on as is
+                if (!$exception instanceof FatalRequestException && !$exception instanceof RequestException) {
+                    throw $exception;
+                }
 
                 $maxTries = $request->tries ?? $this->tries;
                 $retryInterval = $request->retryInterval ?? $this->retryInterval;

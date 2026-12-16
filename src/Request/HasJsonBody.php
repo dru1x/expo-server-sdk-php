@@ -14,13 +14,13 @@ trait HasJsonBody
     public function body(): JsonBodyRepository
     {
         return $this->getBody()->setJsonFlags(
-            JSON_THROW_ON_ERROR | $this->jsonFormattingFlags(),
+            JSON_THROW_ON_ERROR | self::jsonFormattingFlags(),
         );
     }
 
     // Internals ----
 
-    protected function jsonFormattingFlags(): int
+    protected static function jsonFormattingFlags(): int
     {
         return JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
     }

@@ -153,28 +153,69 @@ final class SendNotificationsRequest extends Request implements HasBody
     protected function preventTooMuchMessageData(): void
     {
         foreach ($this->pushMessages as $pushMessage) {
-            // If there's no data in the push message, there's nothing to do
-            if (!$pushMessage->data) {
-                continue;
-            }
+            self::assertDataIsWithinLimit($pushMessage);
+        }
+    }
 
-            try {
-                // Calculate the size of the data field when converted to JSON
-                $dataBytes = strlen(
-                    json_encode($pushMessage->data, flags: JSON_THROW_ON_ERROR | $this->jsonFormattingFlags()),
-                );
-            } catch (JsonException $e) {
-                throw new InvalidArgumentException(
-                    "Push message data could not be encoded as JSON: {$e->getMessage()}",
-                );
-            }
+    // Validation ----
 
-            // Check the size of the included data
-            if ($dataBytes > self::MAX_MESSAGE_DATA_BYTES) {
-                throw new OverflowException(
-                    "Individual push message data cannot be larger than " . self::MAX_MESSAGE_DATA_BYTES . " bytes",
-                );
-            }
+    /**
+     * Check that a push message can be sent, without sending anything
+     *
+     * This lets callers validate every message up front, before any request is sent.
+     *
+     * @param PushMessage $pushMessage
+     *
+     * @return void
+     * @throws OverflowException If the message's data is larger than the limit
+     * @throws InvalidArgumentException If the message can't be encoded as JSON
+     */
+    public static function validatePushMessage(PushMessage $pushMessage): void
+    {
+        self::assertDataIsWithinLimit($pushMessage);
+
+        try {
+            json_encode($pushMessage, flags: JSON_THROW_ON_ERROR | self::jsonFormattingFlags());
+        } catch (JsonException $e) {
+            throw new InvalidArgumentException(
+                message: "Push message could not be encoded as JSON: {$e->getMessage()}",
+                previous: $e,
+            );
+        }
+    }
+
+    /**
+     * Check that the data field of a push message isn't larger than the limit
+     *
+     * @param PushMessage $pushMessage
+     *
+     * @return void
+     * @throws OverflowException If the message's data is larger than the limit
+     * @throws InvalidArgumentException If the message's data can't be encoded as JSON
+     */
+    protected static function assertDataIsWithinLimit(PushMessage $pushMessage): void
+    {
+        // If there's no data in the push message, there's nothing to do
+        if (!$pushMessage->data) {
+            return;
+        }
+
+        try {
+            // Calculate the size of the data field when converted to JSON
+            $dataBytes = strlen(
+                json_encode($pushMessage->data, flags: JSON_THROW_ON_ERROR | self::jsonFormattingFlags()),
+            );
+        } catch (JsonException $e) {
+            throw new InvalidArgumentException(
+                "Push message data could not be encoded as JSON: {$e->getMessage()}",
+            );
+        }
+
+        // Check the size of the included data
+        if ($dataBytes > self::MAX_MESSAGE_DATA_BYTES) {
+            throw new OverflowException(
+                "Individual push message data cannot be larger than " . self::MAX_MESSAGE_DATA_BYTES . " bytes",
+            );
         }
     }
 }
